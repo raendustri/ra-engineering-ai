@@ -21,6 +21,18 @@ test('body selection skips text attachments, nested messages and executable HTML
  const result=bodyParts({type:'multipart/mixed',childNodes:[{type:'text/plain',disposition:'attachment',part:'1',dispositionParameters:{filename:'secret.txt'}},{type:'message/rfc822',childNodes:[{type:'text/plain',part:'2.1'}]},{type:'text/html',part:'3'},{type:'text/plain',part:'4'}]});
  assert.equal(result.part.part,'4');assert.equal(result.attachments.length,2);assert.equal(htmlText('<script>bad()</script><p>Talep &amp; fiyat &#304;</p>'),'Talep & fiyat İ');
 });
+test('content assessment distinguishes lost, accepted and non-sales and invalidates stale drafts',()=>{
+ const db=fixture();try{
+  db.assessCase(1,{outcome:'lost',summary:'Synthetic latest reply closes request'});assert.equal(db.cases()[0].outcome,'lost');assert.equal(db.cases()[0].revision,2);
+  db.assessCase(1,{outcome:'lost',summary:'Synthetic latest reply closes request'});assert.equal(db.cases()[0].revision,2);
+  for(const id of [1,2])db.saveBody(id,{text:'Synthetic body',complete:true,attachments:[]});
+  db.saveDraft(1,{subject:'Re: Synthetic',body:'Thank you for the update.',note:'Optional closure reply',revision:2});
+  db.assessCase(1,{outcome:'accepted',summary:'Synthetic updated evidence'});assert.equal(db.cases()[0].status,'awaiting_content');assert.equal(db.cases()[0].revision,4);
+  assert.throws(()=>db.decideDraft(1,{status:'approved',note:'Old view',revision:3}),/STALE_DRAFT/);
+  db.assessCase(1,{outcome:'non_sales',summary:'Synthetic invoice, no reply needed'});assert.equal(db.cases()[0].status,'not_applicable');
+  assert.throws(()=>db.saveDraft(1,{subject:'Test',body:'Test',note:'Test',revision:5}),/STALE_DRAFT/);
+ }finally{db.close();}
+});
 test('selected body read validates UID identity, downloads inline text only, and persists privately',async()=>{
  const db=fixture();class Fake extends EventEmitter{
   async connect(){} async mailboxOpen(){return {readOnly:true,uidValidity:1n};}

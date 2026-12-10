@@ -42,6 +42,20 @@ export class PrivateMailDB{
       CREATE TABLE IF NOT EXISTS private_bodies(message_id INTEGER PRIMARY KEY REFERENCES private_messages(id),text TEXT NOT NULL,complete INTEGER NOT NULL,attachments_json TEXT NOT NULL,fetched_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
       CREATE TABLE IF NOT EXISTS private_cases(id INTEGER PRIMARY KEY,case_key TEXT NOT NULL UNIQUE,title TEXT NOT NULL,recipient TEXT NOT NULL,subject TEXT NOT NULL,draft_body TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'awaiting_content',revision INTEGER NOT NULL DEFAULT 1,note TEXT NOT NULL DEFAULT '',updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
       CREATE TABLE IF NOT EXISTS private_case_messages(case_id INTEGER NOT NULL REFERENCES private_cases(id),message_id INTEGER NOT NULL UNIQUE REFERENCES private_messages(id),PRIMARY KEY(case_id,message_id));`);
+    const columns=this.db.prepare('PRAGMA table_info(private_cases)').all().map(c=>c.name);
+    if(!columns.includes('outcome'))this.db.exec("ALTER TABLE private_cases ADD COLUMN outcome TEXT NOT NULL DEFAULT 'unreviewed'");
+    if(!columns.includes('review_summary'))this.db.exec("ALTER TABLE private_cases ADD COLUMN review_summary TEXT NOT NULL DEFAULT ''");
+  }
+  assessCase(id,{outcome,summary}){
+    if(!['confirmed_rfq','negotiation','accepted','lost','needs_attachment','non_sales','uncertain'].includes(outcome)||typeof summary!=='string'||!summary.trim()||summary.length>4000)throw new Error('INVALID_ASSESSMENT');
+    this.db.exec('BEGIN IMMEDIATE');try{
+      const row=this.db.prepare('SELECT * FROM private_cases WHERE id=?').get(id);if(!row)throw new Error('CASE_NOT_FOUND');
+      if(row.outcome!==outcome||row.review_summary!==summary){
+        this.db.prepare("UPDATE private_cases SET outcome=?,review_summary=?,status=?,revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=?").run(outcome,summary,outcome==='non_sales'?'not_applicable':'awaiting_content',id);
+        this.db.prepare("INSERT INTO private_audit(message_id,action) SELECT message_id,'case_content_reviewed' FROM private_case_messages WHERE case_id=?").run(id);
+      }
+      this.db.exec('COMMIT');
+    }catch(e){this.db.exec('ROLLBACK');throw e;}
   }
   setReview(id,category,reason){
     if(!['sales_candidate','non_sales','uncertain'].includes(category)||typeof reason!=='string'||!reason.trim())throw new Error('INVALID_REVIEW');
@@ -87,7 +101,7 @@ export class PrivateMailDB{
     if(typeof subject!=='string'||!subject.trim()||subject.length>1200||typeof body!=='string'||!body.trim()||body.length>8000||typeof note!=='string'||!note.trim()||note.length>2000)throw new Error('INVALID_DRAFT');
     this.db.exec('BEGIN IMMEDIATE');try{
       const c=this.db.prepare('SELECT * FROM private_cases WHERE id=?').get(id);
-      if(!c||c.revision!==revision||!['awaiting_content','pending_approval'].includes(c.status))throw new Error('STALE_DRAFT');
+      if(!c||c.outcome==='non_sales'||c.revision!==revision||!['awaiting_content','pending_approval'].includes(c.status))throw new Error('STALE_DRAFT');
       const missing=this.db.prepare('SELECT count(*) AS n FROM private_case_messages cm LEFT JOIN private_bodies b ON b.message_id=cm.message_id WHERE cm.case_id=? AND (b.message_id IS NULL OR b.complete<>1)').get(id).n;
       if(missing)throw new Error('CONTENT_REVIEW_REQUIRED');
       this.db.prepare("UPDATE private_cases SET subject=?,draft_body=?,note=?,status='pending_approval',revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=?").run(subject.trim(),body.trim(),note.trim(),id);
