@@ -3,8 +3,10 @@ import {randomBytes} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {pathToFileURL} from 'node:url';
 import {readMailbox} from './mail-readonly.mjs';
+import {PrivateMailDB,privateMailPath} from './private-mail-db.mjs';
+import {importMailbox} from './mail-import.mjs';
 
-export function createMailLogin({read=readMailbox}={}){
+export function createMailLogin({read=readMailbox,store=null}={}){
   const token=randomBytes(32).toString('hex');
   let result=null,busy=false,attempts=0;
   const server=http.createServer(async(req,res)=>{
@@ -17,11 +19,14 @@ export function createMailLogin({read=readMailbox}={}){
       res.writeHead(303,{Location:'/login','Set-Cookie':`ra_mail=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=1200`,...headers});return res.end();
     }
     if(!(req.headers.cookie||'').split(';').some(c=>c.trim()===`ra_mail=${token}`))return reply(401,{error:'Bu giriş oturumu geçersiz'});
-    if(req.method==='GET'&&['/login','/mail-login.js','/mail-login.css'].includes(url.pathname)){
-      const file=url.pathname==='/login'?'mail-login.html':url.pathname.slice(1);
+    if(req.method==='GET'&&['/login','/mail-login.js','/mail-login.css','/private-mail.js'].includes(url.pathname)){
+      const file=url.pathname==='/login'?(store?'private-mail.html':'mail-login.html'):url.pathname.slice(1);
       try{const content=await readFile(new URL('./public/'+file,import.meta.url));res.writeHead(200,{'Content-Type':file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.js')?'text/javascript; charset=utf-8':'text/css; charset=utf-8',...headers});return res.end(content);}catch{return reply(404,{error:'Bulunamadı'});}
     }
     if(url.pathname==='/status'&&req.method==='GET')return reply(200,{busy,result});
+    if(url.pathname==='/queue'&&req.method==='GET'&&store){
+      try{return reply(200,store.list(url.searchParams.has('before')?Number(url.searchParams.get('before')):undefined));}catch{return reply(400,{error:'Geçersiz liste isteği'});}
+    }
     if(url.pathname==='/check'&&req.method==='POST'){
       if(req.headers.origin!==`http://${expected}`||!String(req.headers['content-type']).startsWith('application/json'))return reply(403,{error:'Giriş yalnızca yerel ekrandan yapılabilir'});
       if(busy)return reply(409,{error:'Kontrol devam ediyor'});
@@ -35,10 +40,10 @@ export function createMailLogin({read=readMailbox}={}){
         if(!input||Object.keys(input).some(k=>k!=='password')||typeof input.password!=='string'||!input.password||input.password.length>1024)throw new Error('INVALID_INPUT');
         attempts++;result=null;
         const preview=await read(input.password);
-        result={ok:preview.ok,checkedAt:preview.checkedAt,readOnly:preview.readOnly,total:preview.total,fetched:preview.fetched,sent:0};
+        result={ok:preview.ok,checkedAt:preview.checkedAt,readOnly:preview.readOnly,total:preview.total,fetched:preview.fetched,inserted:preview.inserted,duplicates:preview.duplicates,remaining:preview.remaining,repeatInserted:preview.repeatInserted,queueTotal:preview.queueTotal,sent:0};
         return reply(200,preview);
       }catch{
-        result={ok:false,checkedAt:new Date().toISOString(),sent:0,error:'Bağlantı veya giriş doğrulanamadı. Şifreyi ve hesabın IMAP erişimini kontrol edin.'};
+        result={ok:false,checkedAt:new Date().toISOString(),sent:0,error:'İşlem tamamlanamadı. Şifre veya bağlantıyı kontrol edip tekrar deneyin. Tamamlanmış aktarım grupları korunur; tekrar denemek yeni kopya oluşturmaz.'};
         return reply(400,result);
       }finally{if(input&&typeof input==='object')input.password='';raw?.fill(0);for(const chunk of chunks)chunk.fill(0);busy=false;}
     }
@@ -48,7 +53,9 @@ export function createMailLogin({read=readMailbox}={}){
   return {server,token};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
-  const {server,token}=createMailLogin();
+  const store=process.argv.includes('--import')?new PrivateMailDB(privateMailPath()):null;
+  const {server,token}=createMailLogin(store?{store,read:password=>importMailbox(password,store)}:{});
+  server.once('close',()=>store?.close());
   server.listen(0,'127.0.0.1',()=>console.log(`Yerel giriş ekranı: http://127.0.0.1:${server.address().port}/?session=${token}`));
   setTimeout(()=>{server.closeAllConnections();server.close();},20*60*1000).unref();
 }

@@ -10,7 +10,7 @@ export function mailDate(headerDate,internalDate){
 }
 
 // This pilot retrieves envelopes only. No body, attachment, flag writes or SMTP.
-export async function readMailbox(password,{Client=ImapFlow}={}){
+export async function withReadonlyMailbox(password,action,{Client=ImapFlow}={}){
   if(typeof password!=='string'||!password||password.length>1024)throw new Error('INVALID_PASSWORD');
   const auth={user:'info@raendustri.com',pass:password};
   const client=new Client({host:'raendustri.com',port:993,secure:true,auth,
@@ -23,6 +23,18 @@ export async function readMailbox(password,{Client=ImapFlow}={}){
     await client.connect();
     const mailbox=await client.mailboxOpen('INBOX',{readOnly:true});
     if(!mailbox.readOnly)throw new Error('READ_ONLY_REQUIRED');
+    const result=await action(client,mailbox);
+    if(timedOut)throw new Error('IMAP_TIMEOUT');
+    return result;
+  }finally{
+    clearTimeout(timer);auth.pass='';password='';
+    // No mailboxClose(): IMAP CLOSE may expunge deleted messages.
+    client.close();
+  }
+}
+
+export async function readMailbox(password,options={}){
+  return withReadonlyMailbox(password,async(client,mailbox)=>{
     const messages=[];
     const count=mailbox.exists;
     if(count>0){
@@ -31,11 +43,6 @@ export async function readMailbox(password,{Client=ImapFlow}={}){
         messages.push({uid:m.uid,subject:clean(m.envelope?.subject),from:(m.envelope?.from||[]).slice(0,3).map(a=>clean(a.address)).join(', '),...mailDate(m.envelope?.date,m.internalDate),size:m.size});
       }
     }
-    if(timedOut)throw new Error('IMAP_TIMEOUT');
     return {ok:true,checkedAt:new Date().toISOString(),readOnly:true,total:count,fetched:messages.length,uidValidity:String(mailbox.uidValidity),messages,sent:0};
-  }finally{
-    clearTimeout(timer);auth.pass='';password='';
-    // No mailboxClose(): IMAP CLOSE may expunge deleted messages.
-    client.close();
-  }
+  },options);
 }

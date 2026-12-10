@@ -1,6 +1,6 @@
 # RA Satış Ajanı V1
 
-Bu sürüm sentetik test içindir. Kural tabanlı sınıflandırıcı kullanır; harici AI çağrısı veya ücreti yoktur. Ana satış kuyruğu sentetik verilerle çalışır. Ayrı bir yerel araç gerçek hesaba salt okunur IMAP giriş testi ve son üç mailin başlık bilgilerini görüntüleme sağlar; gönderim uygulanmamıştır. Canlı ChatGPT Sites uygulamasının kaynakları bu repoda bulunmadığından o uygulama değiştirilmez.
+Bu sürüm sentetik test içindir. Kural tabanlı sınıflandırıcı kullanır; harici AI çağrısı veya ücreti yoktur. Ana panelin satış kuyruğu sentetik verilerle çalışır; gerçek mail başlıkları için ayrı, yerel özel kuyruk vardır. Ayrı bir yerel araç gerçek hesaba salt okunur IMAP giriş testi ve son üç mailin başlık bilgilerini görüntüleme sağlar; gönderim uygulanmamıştır. Canlı ChatGPT Sites uygulamasının kaynakları bu repoda bulunmadığından o uygulama değiştirilmez.
 
 ## Yerel kullanım
 
@@ -36,6 +36,18 @@ Yerel yardımcı 20 dakika içinde kapanır; test bitince süreç de durdurulmal
 
 Sabit raendustri.com:993 adresine sertifika doğrulamalı TLS ile bağlanılır. INBOX yalnızca EXAMINE/salt okunur açılır. Son en fazla üç mail için UID, envelope, boyut ve sunucuya geliş tarihi istenir. Gövde, ek dosya, işaret değiştirme, taşıma, silme, EXPUNGE veya SMTP kodu yoktur. CLOSE komutu da kullanılmaz. Başlık tarihi okunabiliyorsa kullanılır; yoksa sunucuya geliş tarihi farklı etiketle gösterilir; ikisi de geçersizse tarih uydurulmaz.
 
-Başlık önizlemesi yalnızca yerel tarayıcı yanıtına verilir. Sunucudaki son durum yalnızca sayısal özet içerir; başlıklar, gönderenler veya parolalar tutulmaz. Bu pilot SQLite satış kuyruğuna gerçek mail aktarmaz ve sürekli izleme yapmaz. Sonraki geliştirme: gerçek veri için özel saklama alanı, UIDVALIDITY/UID bazlı kalıcı tekrar önleme ve kontrollü mail gövdesi analizi. Bu aşamada yeniden güvenli giriş gerekir; şifre kalıcı tutulmaz.
+Başlık önizlemesi yalnızca yerel tarayıcı yanıtına verilir. Sunucudaki son durum yalnızca sayısal özet içerir; başlıklar, gönderenler veya parolalar tutulmaz. `mail:test` pilotu SQLite satış kuyruğuna gerçek mail aktarmaz ve sürekli izleme yapmaz. `mail:import` aşağıda açıklanan ayrı özel kuyruğu kullanır. Her yeni posta oturumu güvenli giriş gerektirir; şifre kalıcı tutulmaz.
 
 ImapFlow referansı: https://imapflow.com/docs/api/imapflow-client/ (readOnly, envelope ve internalDate).
+
+## Gerçek mail başlıklarının özel satış kuyruğu
+
+`npm run mail:import` yalnızca yerel bilgisayarda oturuma özel giriş ve kuyruk ekranını başlatır. Varsayılan veritabanı Windows kullanıcı profilinde `%LOCALAPPDATA%/RAEngineeringAI/private-mail/mail.sqlite` konumundadır; repo veya web dosyaları arasında değildir. Dizin Windows ACL’i mevcut kullanıcının erişimiyle sınırlandırılır; bu işlem başarısız olursa hizmet başlamaz. Veritabanı uygulama düzeyinde şifrelenmez. İşletim sistemi yöneticisi erişimine karşı koruma iddia edilmez. Mail şifresi veritabanına yazılmaz.
+
+INBOX, doğrulanan TLS ile salt okunur açılır. Yalnızca envelope/başlık, Message-ID, UID, boyut ve tarih alınır. Gövde/ek içeriği, SMTP gönderimi, silme, taşıma veya flag değişikliği yoktur. Bu aşama başlıklara göre inceleme kuyruğu oluşturur; kesin RFQ, müşteri/sipariş oluşturma veya otomatik yanıt hazırlama yapmaz. Fiyat/teklif kelimeleri içeren başlıklar yalnızca fiyat talebi adayıdır. Her mail insan incelemesi bekler.
+
+Alım başındaki UIDNEXT−1 üst sınırı sabitlenir; UID bazlı 200’lük aralıklarla en fazla 20 grup işlenir. Her tam grup için mail kaydı, IMAP kimlik eşlemesi, denetim kaydı ve checkpoint aynı SQLite transaction içinde yazılır. Bağlantı yarıda kesilirse tamamlanmamış grubun checkpoint’i ilerlemez. Yeniden girişte kaldığı yerden sürer. UID boşlukları güvenle geçilir; başlangıç üst sınıra ulaştıysa ters UID aralığıyla eski mail getirilmez. Devam eden büyük aktarım ekranda belirtilir.
+
+Hesap + klasör + UIDVALIDITY + UID benzersizdir. Message-ID mevcutsa gönderen, başlık, başlık tarihi ve boyutla birlikte özetlenir; sunucu UIDVALIDITY değiştirse bile aynı mail ikinci kuyruk kaydı oluşturmaz. Aynı Message-ID farklı metadata ile gelirse ayrı mail korunur. Message-ID olmayan mailler aynı UID kimliğiyle tekrar alınmaz; UIDVALIDITY sıfırlanmasında farklı mailleri yanlışlıkla birleştirmemek için otomatik içerik eşleştirmesi yapılmaz. Bu özel durum için gövde özeti veya insan kontrolü ileride gereklidir.
+
+Başarılı tamamlanmış aktarımın aynı oturumda ikinci kontrolü yapılır ve yeni kayıt sayısının sıfır olduğu doğrulanır. Kuyruk 100 kayıtlık sayfalarla görüntülenir. Dosyanın kendisini döndüren HTTP yolu yoktur; özel kuyruk ana panelin veya canlı sitenin API’sine eklenmez. Geçici hizmet 20 dakika sonra kapanır; kayıtlar özel konumda kalır. Bu geliştirme henüz kullanıcı yeniden giriş yapıp gerçek aktarımı tamamlayana kadar gerçek veriyle doğrulanmış sayılmaz.
