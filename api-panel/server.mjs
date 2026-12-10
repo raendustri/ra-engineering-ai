@@ -177,6 +177,8 @@ const server=http.createServer(async(req,res)=>{
       }
       const match=p.match(/^\/api\/sales\/approvals\/(\d+)$/);
       if(match && req.method==='PATCH') return json(res,200,sales.review(match[1],await readJson(req)));
+      const draft=p.match(/^\/api\/sales\/drafts\/(\d+)$/);
+      if(draft && req.method==='PATCH') return json(res,200,sales.edit(draft[1],await readJson(req)));
       return json(res,404,{error:'Bulunamadı'});
     } catch(e) {return json(res,e.status||400,{error:e.status?e.message:'Geçersiz istek'});}
   }

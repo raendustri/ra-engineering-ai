@@ -1,8 +1,8 @@
 <!doctype html>
-<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RA Satış Ajanı V1</title><link rel="stylesheet" href="/operations.css"></head><body>
-<header class="top"><strong>RA Satış Ajanı V1</strong><a class="headlink" href="/operations">İşletme merkezi / Giriş</a></header>
+<html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RA Satış Ajanı V1</title><link rel="stylesheet" href="/operations.css"></head><body class="sales">
+<header class="top"><strong>RA Satış Ajanı V1</strong><a class="headlink" href="/operations">İşletme merkezi / Giriş</a><button id="refresh" class="flat" disabled>Yenile</button><button id="logout" class="flat" hidden>Çıkış</button></header>
 <main><h1>Satış ve onay merkezi</h1><p>Sentetik test ortamı. Gerçek posta bağlantısı yok. Onay işlemi mail göndermez. Ekler yalnızca dosya bilgisi olarak tutulur; açılmaz veya çalıştırılmaz.</p>
-<section class="surface"><h2>Örnek mail alımı</h2><button data-fixture="rfq">Fiyat talebi</button> <button data-fixture="review">İnceleme gereken</button> <button data-fixture="other">Diğer mail</button><p>Aynı örnek ikinci kez kaydedilmez.</p></section>
-<p id="message" role="status"></p><section class="surface"><h2>Gelen talepler</h2><div id="inbox"></div></section>
+<section id="signin" class="surface" hidden><h2>Giriş gerekli</h2><p>İşlem yapmak için işletme merkezinden giriş yapın.</p><a href="/operations">Giriş ekranına git</a></section><div id="workspace" hidden><div class="kpis" id="counts"></div><section class="surface"><h2>Örnek mail alımı</h2><button class="flat" disabled data-fixture="rfq">Fiyat talebi</button> <button class="flat" disabled data-fixture="review">İnceleme gereken</button> <button class="flat" disabled data-fixture="other">Diğer mail</button><p>Aynı örnek ikinci kez kaydedilmez.</p></section>
+<section class="surface"><h2>Gelen talepler</h2><div id="inbox"></div></section>
 <section class="surface"><h2>Onay kuyruğu</h2><div id="queue"></div></section>
-<section class="surface"><h2>Denetim kaydı</h2><div id="audit"></div></section></main><script type="module" src="/sales.js"></script></body></html>
+<section class="surface"><h2>Denetim kaydı</h2><div id="audit"></div></section></div><p id="message" class="notice" role="status" aria-live="polite"></p></main><script type="module" src="/sales.js"></script></body></html>

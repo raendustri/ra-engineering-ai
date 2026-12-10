@@ -29,6 +29,7 @@ export class SalesAgent {
     CREATE TABLE IF NOT EXISTS sales_audit (
       id INTEGER PRIMARY KEY, message_id INTEGER NOT NULL REFERENCES sales_messages(id),
       action TEXT NOT NULL, actor TEXT NOT NULL, happened_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);`);
+    if(!db.prepare('PRAGMA table_info(sales_approvals)').all().some(c=>c.name==='revision')) db.exec('ALTER TABLE sales_approvals ADD COLUMN revision INTEGER NOT NULL DEFAULT 1');
   }
   transaction(fn){this.db.exec('BEGIN IMMEDIATE');try{const result=fn();this.db.exec('COMMIT');return result;}catch(e){this.db.exec('ROLLBACK');throw e;}}
   ingestFixture(key){
@@ -58,9 +59,23 @@ export class SalesAgent {
       const row=this.db.prepare('SELECT * FROM sales_approvals WHERE id=?').get(id);
       if(!row)fail(404,'Taslak bulunamadı');
       if(row.status!=='pending')fail(409,'Taslak daha önce değerlendirildi');
+      if(payload.revision!==row.revision)fail(409,'Taslak değişti. Yenileyip güncel metni kontrol edin');
       this.db.prepare('UPDATE sales_approvals SET status=?,review_note=?,reviewed_at=CURRENT_TIMESTAMP WHERE id=?').run(payload.status,payload.note.trim(),id);
       this.db.prepare('INSERT INTO sales_audit(message_id,action,actor) VALUES (?,?,?)').run(row.message_id,payload.status,'dashboard-admin');
       return {id,status:payload.status,sent:false};
+    });
+  }
+  edit(id,payload){
+    id=Number(id);
+    if(!Number.isSafeInteger(id)||id<1)fail(400,'Geçersiz kimlik');
+    if(!payload||typeof payload.subject!=='string'||!payload.subject.trim()||payload.subject.length>200||typeof payload.body!=='string'||!payload.body.trim()||payload.body.length>2000)fail(400,'Konu 1–200, metin 1–2000 karakter olmalı');
+    return this.transaction(()=>{
+      const row=this.db.prepare('SELECT * FROM sales_approvals WHERE id=?').get(id);
+      if(!row)fail(404,'Taslak bulunamadı');
+      if(row.status!=='pending'||row.revision!==payload.revision)fail(409,'Taslak değişti veya değerlendirildi. Yenileyin');
+      this.db.prepare('UPDATE sales_approvals SET draft_subject=?,draft_body=?,revision=revision+1 WHERE id=?').run(payload.subject.trim(),payload.body.trim(),id);
+      this.db.prepare("INSERT INTO sales_audit(message_id,action,actor) VALUES (?,'draft_edited','dashboard-admin')").run(row.message_id);
+      return {id,revision:row.revision+1,sent:false};
     });
   }
 }
