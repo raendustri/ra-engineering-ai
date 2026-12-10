@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
+import {once} from 'node:events';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -12,9 +13,11 @@ async function untilUp(url){for(let i=0;i<35;i++){try{const r=await fetch(url+'/
 test('HTTP giris yetkisi, CRUD, teklif, bagimsiz istemci senkronu',async t=>{
  const folder=mkdtempSync(path.join(tmpdir(),'ra-http-'));const port=await freePort();const url=`http://127.0.0.1:${port}`;
  const child=spawn(process.execPath,['server.mjs'],{cwd:root,env:{...process.env,OPENAI_ADMIN_KEY:'',DASHBOARD_PASSWORD:'temporary-test-secret-123',HOST:'127.0.0.1',PORT:String(port),RA_DB_PATH:path.join(folder,'test.sqlite')},stdio:'pipe'});
- t.after(()=>{child.kill();rmSync(folder,{recursive:true,force:true});});
+ t.after(async()=>{if(child.exitCode===null){const closed=once(child,'close');child.kill();await closed;}rmSync(folder,{recursive:true,force:true});});
  await untilUp(url);
  let r=await fetch(url+'/api/ops/customers');assert.equal(r.status,401);
+ r=await fetch(url+'/api/sales/queue');assert.equal(r.status,401);
+ r=await fetch(url+'/api/sales/synthetic',{method:'POST',body:'{"fixture":"rfq"}'});assert.equal(r.status,401);
  r=await fetch(url+'/operations');assert.equal(r.status,200);assert.match(await r.text(),/Üretim ve işletme merkezi/);
  r=await fetch(url+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:'temporary-test-secret-123'})});
  assert.equal(r.status,200);const cookie=r.headers.get('set-cookie').split(';')[0];assert.match(cookie,/ra_session=/);
@@ -23,6 +26,16 @@ test('HTTP giris yetkisi, CRUD, teklif, bagimsiz istemci senkronu',async t=>{
    return {status:res.status,body:await res.json()};};
  let x=await json('/api/ops/customers','POST',{name:'İlk müşteri',email:'customer@example.com'});assert.equal(x.status,201);
  const customer=x.body.item;
+ x=await json('/api/sales/synthetic','POST',{fixture:'rfq'},{Origin:'https://evil.test'});assert.equal(x.status,403);
+ x=await json('/api/sales/synthetic','POST',{fixture:'rfq',body:'private mail'});assert.equal(x.status,400);
+ x=await json('/api/sales/synthetic','POST',{fixture:'rfq'});assert.equal(x.status,201);
+ x=await json('/api/sales/synthetic','POST',{fixture:'rfq'});assert.equal(x.status,200);assert.equal(x.body.duplicate,true);
+ x=await json('/api/sales/queue','GET');assert.equal(x.body.approvals.length,1);assert.equal(x.body.messages.length,1);
+ const approval=x.body.approvals[0];
+ x=await json('/api/sales/approvals/'+approval.id,'PATCH',{status:'approved',note:'Synthetic review'});assert.equal(x.status,200);assert.equal(x.body.sent,false);
+ x=await json('/api/sales/approvals/'+approval.id,'PATCH',{status:'rejected',note:'Duplicate review'});assert.equal(x.status,409);
+ x=await json('/api/sales/send','POST',{});assert.equal(x.status,404);
+ r=await fetch(url+'/sales');assert.equal(r.status,200);assert.match(await r.text(),/Satış ve onay merkezi/);
  x=await json('/api/ops/orders','POST',{customer_id:customer.id,title:'CNC kesim',quantity:4,status:'new'});assert.equal(x.status,201);
  const order=x.body.item;
  x=await json('/api/ops/orders/'+order.id,'PATCH',{status:'in_production'});assert.equal(x.body.item.status,'in_production');

@@ -1,4 +1,5 @@
 import http from 'node:http';
+import {SalesAgent} from './sales-agent.mjs';
 import {readFile, mkdir, writeFile, rename} from 'node:fs/promises';
 import crypto from 'node:crypto';
 import path from 'node:path';
@@ -28,6 +29,7 @@ if (!Number.isInteger(port) || port < 1024 || port > 65535) {
 const salt = crypto.randomBytes(32);
 const passwordHash = crypto.scryptSync(password, salt, 64);
 const operations = new OperationsDB(operationsDbPath);
+const sales = new SalesAgent(operations.db);
 const sessions = new Map();
 const attempts = new Map();
 let cache = {until:0, value:null};
@@ -120,6 +122,12 @@ async function metrics(force=false) {
 }
 const mime={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml'};
 async function serveStatic(res,p) {
+  if(p==='/sales') p='/sales.html';
+  if(p==='/sales.html' || p==='/sales.js') {
+    const content=await readFile(path.join(root,'public',p.slice(1)));
+    res.writeHead(200,{'Content-Type':mime[path.extname(p)],'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
+    return res.end(content);
+  }
   const known = {'/':'index.html','/index.html':'index.html','/app.js':'app.js','/styles.css':'styles.css','/manifest.json':'manifest.json','/icon.svg':'icon.svg','/operations':'operations.html','/operations.html':'operations.html','/operations.js':'operations.js','/operations.css':'operations.css'};
   const name=known[p];
   if (!name) return json(res,404,{error:'Bulunamadi'});
@@ -158,6 +166,20 @@ const server=http.createServer(async(req,res)=>{
     return json(res,200,{ok:true},{'Set-Cookie':`ra_session=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0${secureCookie(req)}`});
   }
   if (p.startsWith('/api/') && !authenticated(req)) return json(res,401,{error:'Giris yapmaniz gerekiyor'});
+  if (p.startsWith('/api/sales/')) {
+    try {
+      if(p==='/api/sales/queue' && req.method==='GET') return json(res,200,sales.list());
+      if(p==='/api/sales/synthetic' && req.method==='POST') {
+        const body=await readJson(req);
+        if(!body || Object.keys(body).some(k=>k!=='fixture')) return json(res,400,{error:'Yalnızca örnek kimliği kabul edilir'});
+        const result=sales.ingestFixture(body.fixture);
+        return json(res,result.duplicate?200:201,result);
+      }
+      const match=p.match(/^\/api\/sales\/approvals\/(\d+)$/);
+      if(match && req.method==='PATCH') return json(res,200,sales.review(match[1],await readJson(req)));
+      return json(res,404,{error:'Bulunamadı'});
+    } catch(e) {return json(res,e.status||400,{error:e.status?e.message:'Geçersiz istek'});}
+  }
   if (p.startsWith('/api/ops/')) {
     const fragments=p.slice('/api/ops/'.length).split('/');
     const [entity, id, extra] = fragments;
