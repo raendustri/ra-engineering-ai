@@ -1,10 +1,10 @@
 # RA Satış Ajanı V1
 
-Bu sürüm sentetik test içindir. Kural tabanlı sınıflandırıcı kullanır; harici AI çağrısı veya ücreti yoktur. Gerçek mail alımı, IMAP/SMTP bağlantısı ve gönderim uygulanmamıştır. Canlı ChatGPT Sites uygulamasının kaynakları bu repoda bulunmadığından o uygulama değiştirilmez.
+Bu sürüm sentetik test içindir. Kural tabanlı sınıflandırıcı kullanır; harici AI çağrısı veya ücreti yoktur. Ana satış kuyruğu sentetik verilerle çalışır. Ayrı bir yerel araç gerçek hesaba salt okunur IMAP giriş testi ve son üç mailin başlık bilgilerini görüntüleme sağlar; gönderim uygulanmamıştır. Canlı ChatGPT Sites uygulamasının kaynakları bu repoda bulunmadığından o uygulama değiştirilmez.
 
 ## Yerel kullanım
 
-Node >=22.16 gerekir. Mevcut panelin DASHBOARD_PASSWORD ayarıyla `server.mjs` başlatılır. Varsayılan adres `http://127.0.0.1:4848/operations`; girişten sonra Satış ajanı bağlantısı `/sales` ekranını açar. `node --test` tüm testleri çalıştırır.
+Node >=22.16 gerekir. İlk kurulumda `npm ci` çalıştırılır; IMAP pilotu sabit sürümlü ImapFlow bağımlılığı kullanır. Mevcut panelin DASHBOARD_PASSWORD ayarıyla `server.mjs` başlatılır. Varsayılan adres `http://127.0.0.1:4848/operations`; girişten sonra Satış ajanı bağlantısı `/sales` ekranını açar. `node --test` tüm testleri çalıştırır.
 
 Üç sabit örnek: fiyat talebi (rfq), ek içeren belirsiz talep (review), bilgilendirme (other). HTTP alımı yalnızca örnek kimliği kabul eder; dışarıdan müşteri mail içeriği kabul etmez. Teklif ve belirsiz talepler taslak/onay kaydı oluşturur. Diğer mailler yalnızca kayıt edilir. Müşteri, sipariş, maliyet veya stok kayıtları otomatik oluşturulmaz/değiştirilmez.
 
@@ -18,7 +18,7 @@ Mevcut PC test için uygundur; PC kapanırsa servis durur. İnternete açılmada
 
 Turhost cPanel’de görülen PHP Cron, bu sürekli çalışan Node sunucusunu çalıştırabildiğini kanıtlamaz. Node/SSH desteği sağlayıcı tarafından doğrulanmalı; destek yoksa Node ve kalıcı disk sunan ayrı sunucu değerlendirilmelidir. Herhangi bir satın alma yapılmamıştır.
 
-Planlanan IMAP raendustri.com:993 TLS ve SMTP raendustri.com:465 TLS, info@raendustri.com hesabı için için 10 Aralık 2026, 12:13 (İstanbul) tarihinde yalnızca TLS bağlantısı test edildi: iki portta da sertifika doğrulamasıyla TLSv1.3 başarılı. Bu sonuç kullanıcı adı/şifre, IMAP/SMTP protokol işleyişi veya posta erişiminin doğrulandığı anlamına gelmez. Gerçek alım aşamasında şifre güvenli biçimde yerelde girilmeli, TLS sertifikası doğrulanmalı, UIDVALIDITY/UID ile tekrar alım, bağlantı hataları ve ek güvenliği ayrıca geliştirilmelidir. Gerçek gönderim açık kullanıcı onayı gerektirir ve bu sürümde gönderim yolu yoktur. CNC programı üretimi veya çalıştırılması yoktur.
+Planlanan IMAP raendustri.com:993 TLS ve SMTP raendustri.com:465 TLS, info@raendustri.com hesabı için 10 Aralık 2026, 12:13 (İstanbul) tarihinde yalnızca TLS bağlantısı test edildi: iki portta da sertifika doğrulamasıyla TLSv1.3 başarılı. Bu sonuç kullanıcı adı/şifre, IMAP/SMTP protokol işleyişi veya posta erişiminin doğrulandığı anlamına gelmez. Gerçek alım aşamasında şifre güvenli biçimde yerelde girilmeli, TLS sertifikası doğrulanmalı, UIDVALIDITY/UID ile tekrar alım, bağlantı hataları ve ek güvenliği ayrıca geliştirilmelidir. Gerçek gönderim açık kullanıcı onayı gerektirir ve bu sürümde gönderim yolu yoktur. CNC programı üretimi veya çalıştırılması yoktur.
 
 ## Ekran ve bağlantı kontrolü
 
@@ -26,4 +26,16 @@ Giriş yapılmadan iş alanı gizlenir. Oturum açma, yenileme, çıkış, Türk
 
 `node mail-tls-check.mjs` yalnızca sabit raendustri.com:993 ve :465 adreslerinde TLS el sıkışmasını test eder. TLS sertifikası doğrulaması kapatılamaz; şifre almaz, kimlik doğrulama, posta komutu veya mail gönderimi yapmaz. Sekiz saniye zaman aşımı vardır. Bu kontrol internet yayını veya sürekli posta izleyicisi başlatmaz.
 
-Sonraki zorunlu adım: info@raendustri.com hesabı için güvenli yerel şifre girişi ve salt okunur IMAP pilotu. Şifre sohbet mesajına, GitHub’a veya kaynak dosyalarına yazılmamalıdır. SMTP gönderimi ayrıca açık onay gerektirir.
+Salt okunur IMAP pilotu gerçek hesapta kullanıcı tarafından girilen şifreyle doğrulandı. Posta içerikleri, başlık örnekleri, hesap şifresi ve gelen kutusu sayıları bu depoda tutulmaz. SMTP kimlik doğrulaması ve gönderimi test edilmedi.
+
+## Güvenli yerel IMAP pilotu
+
+`cd api-panel` ardından `npm ci` ve `npm run mail:test` (veya `node mail-login-local.mjs`) çalıştırılır. Araç rastgele bir portta yalnızca 127.0.0.1 adresine bağlanır, terminalde oturuma özel giriş URL’si gösterir. URL başka kişilerle paylaşılmaz. `.env` veya panel şifresi gerekmez. Giriş sayfasındaki parola alanını kullanıcı kendisi doldurur.
+
+Yerel yardımcı 20 dakika içinde kapanır; test bitince süreç de durdurulmalıdır. HttpOnly/SameSite oturum çerezi, Host ve Origin kontrolü, istek boyutu sınırı ve en fazla beş giriş denemesi bulunur. Şifre dosyaya, veritabanına veya günlüğe yazılmaz. Bağlantı sonunda uygulamanın parola referansları ve istek tamponları temizlenir; JavaScript belleğinin fiziksel olarak sıfırlanması garanti edilmez. IMAP kitaplığı günlükleri kapalıdır.
+
+Sabit raendustri.com:993 adresine sertifika doğrulamalı TLS ile bağlanılır. INBOX yalnızca EXAMINE/salt okunur açılır. Son en fazla üç mail için UID, envelope, boyut ve sunucuya geliş tarihi istenir. Gövde, ek dosya, işaret değiştirme, taşıma, silme, EXPUNGE veya SMTP kodu yoktur. CLOSE komutu da kullanılmaz. Başlık tarihi okunabiliyorsa kullanılır; yoksa sunucuya geliş tarihi farklı etiketle gösterilir; ikisi de geçersizse tarih uydurulmaz.
+
+Başlık önizlemesi yalnızca yerel tarayıcı yanıtına verilir. Sunucudaki son durum yalnızca sayısal özet içerir; başlıklar, gönderenler veya parolalar tutulmaz. Bu pilot SQLite satış kuyruğuna gerçek mail aktarmaz ve sürekli izleme yapmaz. Sonraki geliştirme: gerçek veri için özel saklama alanı, UIDVALIDITY/UID bazlı kalıcı tekrar önleme ve kontrollü mail gövdesi analizi. Bu aşamada yeniden güvenli giriş gerekir; şifre kalıcı tutulmaz.
+
+ImapFlow referansı: https://imapflow.com/docs/api/imapflow-client/ (readOnly, envelope ve internalDate).

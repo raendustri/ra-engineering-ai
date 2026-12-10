@@ -7,7 +7,7 @@ if not exist .env (
 )
 where node >nul 2>nul
 if errorlevel 1 (
-  echo Node.js 20.12 veya ustu kurulu olmali: https://nodejs.org
+  echo Node.js 22.16 veya ustu kurulu olmali: https://nodejs.org
   pause
   exit /b 1
 )
