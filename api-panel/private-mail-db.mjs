@@ -38,6 +38,72 @@ export class PrivateMailDB{
         PRIMARY KEY(account,mailbox,uid_validity));
       CREATE TABLE IF NOT EXISTS private_audit(id INTEGER PRIMARY KEY,message_id INTEGER NOT NULL REFERENCES private_messages(id),
         action TEXT NOT NULL,happened_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);`);
+    this.db.exec(`CREATE TABLE IF NOT EXISTS private_reviews(message_id INTEGER PRIMARY KEY REFERENCES private_messages(id),category TEXT NOT NULL,reason TEXT NOT NULL,reviewed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+      CREATE TABLE IF NOT EXISTS private_bodies(message_id INTEGER PRIMARY KEY REFERENCES private_messages(id),text TEXT NOT NULL,complete INTEGER NOT NULL,attachments_json TEXT NOT NULL,fetched_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+      CREATE TABLE IF NOT EXISTS private_cases(id INTEGER PRIMARY KEY,case_key TEXT NOT NULL UNIQUE,title TEXT NOT NULL,recipient TEXT NOT NULL,subject TEXT NOT NULL,draft_body TEXT NOT NULL DEFAULT '',status TEXT NOT NULL DEFAULT 'awaiting_content',revision INTEGER NOT NULL DEFAULT 1,note TEXT NOT NULL DEFAULT '',updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+      CREATE TABLE IF NOT EXISTS private_case_messages(case_id INTEGER NOT NULL REFERENCES private_cases(id),message_id INTEGER NOT NULL UNIQUE REFERENCES private_messages(id),PRIMARY KEY(case_id,message_id));`);
+  }
+  setReview(id,category,reason){
+    if(!['sales_candidate','non_sales','uncertain'].includes(category)||typeof reason!=='string'||!reason.trim())throw new Error('INVALID_REVIEW');
+    this.db.exec('BEGIN IMMEDIATE');try{
+      const old=this.db.prepare('SELECT category,reason FROM private_reviews WHERE message_id=?').get(id);
+      if(!old||old.category!==category||old.reason!==reason){
+        this.db.prepare('INSERT INTO private_reviews(message_id,category,reason) VALUES (?,?,?) ON CONFLICT(message_id) DO UPDATE SET category=excluded.category,reason=excluded.reason,reviewed_at=CURRENT_TIMESTAMP').run(id,category,reason);
+        this.db.prepare("INSERT INTO private_audit(message_id,action) VALUES (?,'header_triage_reviewed')").run(id);
+      }
+      this.db.exec('COMMIT');
+    }catch(e){this.db.exec('ROLLBACK');throw e;}
+  }
+  prepareCase(ids){
+    if(!Array.isArray(ids)||!ids.length)throw new Error('EMPTY_CASE');
+    this.db.exec('BEGIN IMMEDIATE');try{
+      const rows=ids.map(id=>this.db.prepare('SELECT * FROM private_messages WHERE id=?').get(id));
+      if(rows.some(r=>!r)||new Set(rows.map(r=>r.sender.toLowerCase())).size!==1)throw new Error('INVALID_CASE_MESSAGES');
+      const latest=rows.sort((a,b)=>b.id-a.id)[0];
+      const existing=this.db.prepare('SELECT case_id FROM private_case_messages WHERE message_id=?').get(latest.id);
+      let id=existing?.case_id;
+      if(!id){id=Number(this.db.prepare('INSERT INTO private_cases(case_key,title,recipient,subject) VALUES (?,?,?,?)').run('mail:'+latest.id,latest.subject,latest.sender,'Re: '+latest.subject).lastInsertRowid);}
+      for(const row of rows){
+        const old=this.db.prepare('SELECT case_id FROM private_case_messages WHERE message_id=?').get(row.id);
+        if(old&&old.case_id!==id)throw new Error('MESSAGE_ALREADY_GROUPED');
+        this.db.prepare('INSERT OR IGNORE INTO private_case_messages(case_id,message_id) VALUES (?,?)').run(id,row.id);
+      }
+      this.db.exec('COMMIT');return id;
+    }catch(e){this.db.exec('ROLLBACK');throw e;}
+  }
+  saveBody(id,{text,complete,attachments}){
+    if(typeof text!=='string'||Buffer.byteLength(text)>65536||!Array.isArray(attachments))throw new Error('INVALID_BODY');
+    this.db.exec('BEGIN IMMEDIATE');try{
+      const old=this.db.prepare('SELECT text,complete FROM private_bodies WHERE message_id=?').get(id);
+      this.db.prepare('INSERT INTO private_bodies(message_id,text,complete,attachments_json) VALUES (?,?,?,?) ON CONFLICT(message_id) DO UPDATE SET text=excluded.text,complete=excluded.complete,attachments_json=excluded.attachments_json,fetched_at=CURRENT_TIMESTAMP').run(id,text,complete?1:0,JSON.stringify(attachments));
+      if(old&&(old.text!==text||old.complete!==(complete?1:0)))this.db.prepare("UPDATE private_cases SET status='awaiting_content',revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE draft_body<>'' AND id IN (SELECT case_id FROM private_case_messages WHERE message_id=?)").run(id);
+      this.db.prepare("INSERT INTO private_audit(message_id,action) VALUES (?,'body_read_for_review')").run(id);this.db.exec('COMMIT');
+    }catch(e){this.db.exec('ROLLBACK');throw e;}
+  }
+  cases(){
+    return this.db.prepare('SELECT * FROM private_cases ORDER BY id').all().map(c=>({...c,messages:this.db.prepare('SELECT m.id,m.subject,m.sender,m.mail_date,b.text,b.complete,b.attachments_json FROM private_case_messages cm JOIN private_messages m ON m.id=cm.message_id LEFT JOIN private_bodies b ON b.message_id=m.id WHERE cm.case_id=? ORDER BY m.id DESC').all(c.id).map(m=>({...m,attachments:m.attachments_json?JSON.parse(m.attachments_json):[],attachments_json:undefined}))}));
+  }
+  saveDraft(id,{subject,body,note,revision}){
+    if(typeof subject!=='string'||!subject.trim()||subject.length>1200||typeof body!=='string'||!body.trim()||body.length>8000||typeof note!=='string'||!note.trim()||note.length>2000)throw new Error('INVALID_DRAFT');
+    this.db.exec('BEGIN IMMEDIATE');try{
+      const c=this.db.prepare('SELECT * FROM private_cases WHERE id=?').get(id);
+      if(!c||c.revision!==revision||!['awaiting_content','pending_approval'].includes(c.status))throw new Error('STALE_DRAFT');
+      const missing=this.db.prepare('SELECT count(*) AS n FROM private_case_messages cm LEFT JOIN private_bodies b ON b.message_id=cm.message_id WHERE cm.case_id=? AND (b.message_id IS NULL OR b.complete<>1)').get(id).n;
+      if(missing)throw new Error('CONTENT_REVIEW_REQUIRED');
+      this.db.prepare("UPDATE private_cases SET subject=?,draft_body=?,note=?,status='pending_approval',revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE id=?").run(subject.trim(),body.trim(),note.trim(),id);
+      this.db.prepare("INSERT INTO private_audit(message_id,action) SELECT message_id,'private_draft_prepared' FROM private_case_messages WHERE case_id=?").run(id);
+      this.db.exec('COMMIT');return {id,revision:revision+1,sent:false};
+    }catch(e){this.db.exec('ROLLBACK');throw e;}
+  }
+  decideDraft(id,{status,note,revision}){
+    if(!['approved','rejected'].includes(status)||typeof note!=='string'||!note.trim()||note.length>2000)throw new Error('INVALID_DECISION');
+    this.db.exec('BEGIN IMMEDIATE');try{
+      const c=this.db.prepare('SELECT * FROM private_cases WHERE id=?').get(id);
+      if(!c||c.status!=='pending_approval'||c.revision!==revision)throw new Error('STALE_DRAFT');
+      this.db.prepare('UPDATE private_cases SET status=?,note=?,updated_at=CURRENT_TIMESTAMP WHERE id=?').run(status,note.trim(),id);
+      this.db.prepare('INSERT INTO private_audit(message_id,action) SELECT message_id,? FROM private_case_messages WHERE case_id=?').run('private_draft_'+status,id);
+      this.db.exec('COMMIT');return {id,status,sent:false};
+    }catch(e){this.db.exec('ROLLBACK');throw e;}
   }
   reclassifyPending(){
     this.db.exec('BEGIN IMMEDIATE');try{

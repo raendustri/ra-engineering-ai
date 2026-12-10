@@ -8,6 +8,7 @@
     "start": "node --env-file=.env server.mjs",
     "mail:test": "node mail-login-local.mjs",
     "mail:import": "node mail-login-local.mjs --import",
+    "mail:review": "node mail-login-local.mjs --review",
     "test": "node --test"
   },
   "engines": {
