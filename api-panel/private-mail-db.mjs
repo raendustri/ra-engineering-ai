@@ -20,6 +20,10 @@ export function privateMailPath(){
 }
 const clean=(value,max=1000)=>typeof value==='string'?value.slice(0,max):'';
 const positive=value=>Number.isSafeInteger(value)&&value>0&&value<=4294967295;
+export function classifyHeader(subject){
+  const normalized=subject.normalize('NFKD').replace(/\p{M}/gu,'').replace(/ı/g,'i').toLowerCase();
+  return /fiyat|teklif|\brfq\b|quotation|quote request/.test(normalized)?'rfq_candidate':'needs_review';
+}
 export class PrivateMailDB{
   constructor(file){
     this.db=new DatabaseSync(file);
@@ -34,6 +38,18 @@ export class PrivateMailDB{
         PRIMARY KEY(account,mailbox,uid_validity));
       CREATE TABLE IF NOT EXISTS private_audit(id INTEGER PRIMARY KEY,message_id INTEGER NOT NULL REFERENCES private_messages(id),
         action TEXT NOT NULL,happened_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);`);
+  }
+  reclassifyPending(){
+    this.db.exec('BEGIN IMMEDIATE');try{
+      let changed=0;
+      for(const row of this.db.prepare("SELECT id,subject,classification FROM private_messages WHERE status='pending_review'").all()){
+        const classification=classifyHeader(row.subject);
+        if(classification===row.classification)continue;
+        this.db.prepare('UPDATE private_messages SET classification=? WHERE id=?').run(classification,row.id);
+        this.db.prepare("INSERT INTO private_audit(message_id,action) VALUES (?,'header_classification_updated')").run(row.id);changed++;
+      }
+      this.db.exec('COMMIT');return changed;
+    }catch(e){this.db.exec('ROLLBACK');throw e;}
   }
   close(){this.db.close();}
   lastUid(account,mailbox,validity){return this.db.prepare('SELECT last_uid FROM private_checkpoints WHERE account=? AND mailbox=? AND uid_validity=?').get(account,mailbox,validity)?.last_uid||0;}
@@ -50,7 +66,7 @@ export class PrivateMailDB{
         const key=messageId?createHash('sha256').update(JSON.stringify([messageId,sender,subject,m.headerDate||null,size])).digest('hex'):null;
         let row=key?this.db.prepare('SELECT id FROM private_messages WHERE account=? AND mailbox=? AND dedup_key=?').get(account,mailbox,key):null;
         if(row){duplicates++;}else{
-          const category=/fiyat|teklif|\brfq\b|quotation|quote request/i.test(subject.toLocaleLowerCase('tr-TR'))?'rfq_candidate':'needs_review';
+          const category=classifyHeader(subject);
           const result=this.db.prepare('INSERT INTO private_messages(account,mailbox,dedup_key,message_id,sender,subject,mail_date,date_source,size,classification) VALUES (?,?,?,?,?,?,?,?,?,?)').run(account,mailbox,key,messageId,sender,subject,m.date||null,m.dateSource||null,size,category);
           row={id:Number(result.lastInsertRowid)};inserted++;
           this.db.prepare("INSERT INTO private_audit(message_id,action) VALUES (?,'imported_headers_pending_review')").run(row.id);

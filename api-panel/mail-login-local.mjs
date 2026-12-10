@@ -54,6 +54,7 @@ export function createMailLogin({read=readMailbox,store=null}={}){
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   const store=process.argv.includes('--import')?new PrivateMailDB(privateMailPath()):null;
+  store?.reclassifyPending();
   const {server,token}=createMailLogin(store?{store,read:password=>importMailbox(password,store)}:{});
   server.once('close',()=>store?.close());
   server.listen(0,'127.0.0.1',()=>console.log(`Yerel giriş ekranı: http://127.0.0.1:${server.address().port}/?session=${token}`));

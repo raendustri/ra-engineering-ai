@@ -3,12 +3,19 @@ import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {PrivateMailDB} from '../private-mail-db.mjs';
+import {PrivateMailDB,classifyHeader} from '../private-mail-db.mjs';
 import {syncMailbox} from '../mail-import.mjs';
 import {createMailLogin} from '../mail-login-local.mjs';
 
 const m=(uid,messageId=`<${uid}@example.invalid>`)=>({uid,messageId,subject:'Fiyat teklifi talebi',from:'buyer@example.invalid',headerDate:'2026-01-01T00:00:00.000Z',date:'2026-01-01T00:00:00.000Z',dateSource:'header',size:100});
 const batch=(messages,validity='1')=>({account:'info@raendustri.com',mailbox:'INBOX',validity,start:1,end:500,messages});
+test('header triage handles Turkish/ASCII uppercase and safely updates pending classifications',()=>{
+  for(const subject of ['FİYAT TALEBİ','TEKLIF TALEBI','Teklif talebi','FIYAT'])assert.equal(classifyHeader(subject),'rfq_candidate');
+  const db=new PrivateMailDB(':memory:');try{
+    db.saveBatch(batch([m(1)]));db.db.exec("UPDATE private_messages SET classification='needs_review'");
+    assert.equal(db.reclassifyPending(),1);assert.equal(db.reclassifyPending(),0);assert.equal(db.list().total,1);
+  }finally{db.close();}
+});
 test('private queue survives restart, deduplicates receipts and Message-ID across UIDVALIDITY resets',()=>{
   const folder=mkdtempSync(path.join(tmpdir(),'ra-private-'));let db;
   try{
