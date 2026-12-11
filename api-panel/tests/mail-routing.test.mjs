@@ -29,6 +29,21 @@ test('observation cannot activate even with manually altered readiness flags and
 test('UIDVALIDITY change blocks scanning without resetting previous identity or touching old cases',async()=>{
  const db=new PrivateMailDB(':memory:');try{observed(db);let calls=0;const client={async *fetch(){calls++;}};const result=await syncNewMailObservation(client,{uidValidity:2n,uidNext:500},db);assert.equal(result.blocked,true);assert.equal(calls,0);assert.equal(db.routing.baseline(account,mailbox).uid_validity,'1');}finally{db.close();}
 });
+test('interrupted new-header fetch replays the whole batch without partial routes or duplicates',async()=>{
+ const db=new PrivateMailDB(':memory:');let fail=true;const ranges=[];
+ const client={async *fetch(range){ranges.push(range);yield {uid:101,envelope:{messageId:'<retry@example.invalid>',subject:'Synthetic quote'},internalDate:new Date('2026-12-11T10:00:00Z')};if(fail)throw new Error('synthetic disconnect');}};
+ try{observed(db);await assert.rejects(syncNewMailObservation(client,{uidValidity:1n,uidNext:103},db),/synthetic disconnect/);
+  assert.equal(db.list().total,0);assert.equal(db.routing.snapshot().items.length,0);assert.equal(db.lastUid(account,mailbox,'1'),0);
+  fail=false;const retried=await syncNewMailObservation(client,{uidValidity:1n,uidNext:103},db);assert.equal(retried.inserted,1);assert.equal(db.lastUid(account,mailbox,'1'),102);assert.deepEqual(ranges,['101:102','101:102']);
+  assert.equal((await syncNewMailObservation(client,{uidValidity:1n,uidNext:103},db)).inserted,0);assert.equal(db.routing.snapshot().items.length,1);
+ }finally{db.close();}
+});
+test('large UID gaps are bounded per check and resume from the committed checkpoint',async()=>{
+ const db=new PrivateMailDB(':memory:');const ranges=[];const client={async *fetch(range){ranges.push(range);}};
+ try{observed(db);const first=await syncNewMailObservation(client,{uidValidity:1n,uidNext:4202},db);assert.equal(first.remaining,true);assert.equal(ranges.length,20);assert.equal(db.lastUid(account,mailbox,'1'),4100);
+  const second=await syncNewMailObservation(client,{uidValidity:1n,uidNext:4202},db);assert.equal(second.remaining,false);assert.equal(ranges.at(-1),'4101:4201');assert.equal(db.lastUid(account,mailbox,'1'),4201);assert.equal(db.list().total,0);
+ }finally{db.close();}
+});
 test('new replies to held incoming or sent message identities remain historical; weak topic match is quarantined',()=>{
  const db=new PrivateMailDB(':memory:');try{
   db.saveBatch(batch([msg(1,{messageId:'<old@example.invalid>',subject:'Original topic'})]));db.prepareCase([1]);db.holdHistoricalCases();
