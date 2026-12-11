@@ -42,6 +42,8 @@ Gerçek veri için ilk istenecekler [AGENT_DATA_REQUIREMENTS.md](AGENT_DATA_REQU
 
 ## İşletme kontrolünün mevcut durumu ve hedefi
 
+Yerel gözlem ekranına `/control` salt okunur yönetim özeti eklendi: gözlemde bekleyen/belirsiz kayıtlar, insan kontrolü adayları, eski iş kilitlerinin toplamları, denetim kayıt sayısı ve hazırlık listesi. Bu uç session doğrulaması ister; POST kabul etmez, eski içerikleri döndürmez ve veritabanında hiçbir değişiklik yapmaz. Hazır işaretlerinin değişmesi veya yeni kayıt sayısı gerçek kabul testini tamamlamaz. Gerçek hesapta ilk başlangıç sınırı alma doğrulandı; başlangıç sonrası yeni mail kabulü hâlâ bekliyor. Birleşik üretim paneli ve işletim kontrolleri tamamlanmış değildir.
+
 Şu anda `/agents` sentetik ortak prova ekranıdır; ayrı yerel `mail:routing` ekranı gerçek hesap için yalnızca gözlem sunar. Birleşik üretim yönetim paneli, sürekli çalışan mail alıcısı ve işletim alarmı henüz yoktur. Gözlem ekranı son kontrol sonucunu, Türkiye saatini, değişmeyen başlangıç zamanını, toplam kayıt ve gösterilen son 100 kaydı bildirir. Başarılı başlangıç, yeni kayıt, sentetik bağlantı hatası ve sayfa yenilemesi tarayıcıda kontrol edildi; mail başlığındaki HTML metni çalıştırılmadan gösterildi. Routing modu eski kayıtları yeniden sınıflandırmaz ve politika bayrakları değiştirilse bile taslak/karar yazma uçlarını kapalı tutar.
 
 Hedef yönetim ekranı için tamamlanması gerekenler:

@@ -4,6 +4,7 @@ import {PrivateMailDB} from '../private-mail-db.mjs';
 import {referenceIds} from '../mail-routing.mjs';
 import {syncNewMailObservation} from '../mail-routing-preview.mjs';
 import {createMailLogin} from '../mail-login-local.mjs';
+import {privateControl} from '../private-control.mjs';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
@@ -76,13 +77,25 @@ test('observation baseline and route uniqueness survive restart',()=>{
  const dir=mkdtempSync(path.join(tmpdir(),'ra-route-'));let db;
  try{const file=path.join(dir,'test.sqlite');db=new PrivateMailDB(file);observed(db);db.saveBatch(batch([msg(101)]));db.close();db=new PrivateMailDB(file);db.saveBatch(batch([msg(101)]));assert.equal(db.routing.snapshot().items.length,1);assert.equal(db.routing.baseline(account,mailbox).last_uid,100);assert.equal(db.policy().mode,'study_only');}finally{db?.close();rmSync(dir,{recursive:true,force:true});}
 });
+test('private control is read-only, separates old work and never infers acceptance from mail counts or flags',()=>{
+ const db=new PrivateMailDB(':memory:');try{
+  db.saveBatch(batch([msg(1)]));db.prepareCase([1]);db.holdHistoricalCases();observed(db);db.saveBatch(batch([msg(101,{subject:'Different synthetic request'}),msg(102,{referencesValid:false})]));
+  const changes=db.db.prepare('SELECT total_changes() AS n').get().n,c=privateControl(db);
+  assert.equal(c.history.excludedMessages,1);assert.equal(c.history.heldCases,1);assert.equal(c.queue.total,3);assert.equal(c.queue.held,2);assert.equal(c.queue.quarantined,1);
+  assert.equal(c.readiness.find(r=>r.key==='boundary').state,'recorded');assert.equal(c.readiness.find(r=>r.key==='new_mail').state,'pending');assert.equal(c.warning,null);
+  assert.equal(db.db.prepare('SELECT total_changes() AS n').get().n,changes);
+  db.db.exec("UPDATE private_policy SET mode='active',sales_ready=1,purchasing_ready=1,checks_passed=1");const altered=privateControl(db);assert.ok(altered.warning);assert.equal(altered.liveEnabled,false);assert.equal(altered.sendingEnabled,false);assert.equal(altered.purchasingEnabled,false);assert.equal(altered.readiness.find(r=>r.key==='joint_acceptance').state,'pending');
+ }finally{db.close();}
+});
 test('routing observation HTTP is session-protected and cannot activate, send or create a real case',async t=>{
  const db=new PrivateMailDB(':memory:');observed(db);db.saveBatch(batch([msg(101)]));
  const {server,token}=createMailLogin({store:db,mode:'routing',read:async()=>({ok:true,baselineCaptured:false,fetched:0,inserted:0,duplicates:0,remaining:false,messages:[],sent:0})});
  await new Promise(r=>server.listen(0,'127.0.0.1',r));t.after(()=>{server.closeAllConnections();server.close();db.close();});
  const base=`http://127.0.0.1:${server.address().port}`;assert.equal((await fetch(base+'/routing')).status,401);
+ assert.equal((await fetch(base+'/control')).status,401);
  const r=await fetch(base+'/?session='+token,{redirect:'manual'}),cookie=r.headers.get('set-cookie').split(';')[0],headers={Cookie:cookie,Origin:base,'Content-Type':'application/json'};
  const snapshot=await (await fetch(base+'/routing',{headers})).json();assert.equal(snapshot.liveEnabled,false);assert.equal(snapshot.sendingEnabled,false);assert.equal(snapshot.items.length,1);
+ const control=await (await fetch(base+'/control',{headers})).json();assert.equal(control.queue.held,1);assert.equal(control.liveEnabled,false);assert.equal((await fetch(base+'/control',{method:'POST',headers,body:'{}'})).status,404);
  assert.match(await (await fetch(base+'/login',{headers})).text(),/Yeni mail yönlendirme gözlemi/);
  db.db.exec("UPDATE private_policy SET mode='active',sales_ready=1,purchasing_ready=1,checks_passed=1");
  for(const action of ['draft','decision'])assert.equal((await fetch(base+'/cases/1/'+action,{method:'PATCH',headers,body:'{}'})).status,423);

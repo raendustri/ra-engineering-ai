@@ -8,6 +8,7 @@ import {importMailbox} from './mail-import.mjs';
 import {readSelectedBodies} from './mail-body-review.mjs';
 import {reviewSent} from './mail-sent-review.mjs';
 import {observeNewMail} from './mail-routing-preview.mjs';
+import {privateControl} from './private-control.mjs';
 
 export function createMailLogin({read=readMailbox,store=null,mode='import'}={}){
   const token=randomBytes(32).toString('hex');
@@ -28,6 +29,7 @@ export function createMailLogin({read=readMailbox,store=null,mode='import'}={}){
       try{const content=await readFile(new URL('./public/'+file,import.meta.url));res.writeHead(200,{'Content-Type':file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.js')?'text/javascript; charset=utf-8':'text/css; charset=utf-8',...headers});return res.end(content);}catch{return reply(404,{error:'Bulunamadı'});}
     }
     if(url.pathname==='/status'&&req.method==='GET')return reply(200,{busy,result});
+    if(url.pathname==='/control'&&req.method==='GET'&&store&&mode==='routing')return reply(200,privateControl(store));
     if(url.pathname==='/cases'&&req.method==='GET'&&store)return reply(200,{items:store.cases(),policy:store.policy(),sendingEnabled:false});
     if(url.pathname==='/history'&&req.method==='GET'&&store)return reply(200,{items:store.sentHistory(),policy:store.policy(),sendingEnabled:false});
     if(url.pathname==='/routing'&&req.method==='GET'&&store)return reply(200,{...store.routing.snapshot(),policy:store.policy()});
