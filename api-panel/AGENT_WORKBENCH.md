@@ -23,17 +23,19 @@ Her değişiklikte kayıt sürümü artar; eski ekrandan karar 409 ile reddedili
 ## Diğer tamamlanan güvenlik kontrolleri
 
 - Tarihsel beklemeye alınan maillerin henüz gruplanmamış olanları da yeni işlem talebine dönüştürülemez. Önceden kurulmuş bağlantılar yalnızca okunabilir. Gövde veya içerik incelemesi tarihsel kilidi açmaz.
-- `evaluateMailBoundary` gerçek aktivasyon anında alınacak kimlik sınırının saf karar fonksiyonudur. UID sınırı öncesi mailler ve eski sunucu INTERNALDATE kayıtları tarihsel kalır. UIDVALIDITY değişimi, farklı klasör veya eksik sunucu zamanı karantinaya gider. Kullanıcı kontrollü Date başlığıyla eski mail yeni sayılamaz. Bu fonksiyon henüz gerçek alıcıya bağlanmadı; aktivasyon veya otomatik işleme yapmaz.
+- `evaluateMailBoundary` gerçek aktivasyon anında alınacak kimlik sınırının saf karar fonksiyonudur. UID sınırı öncesi mailler ve eski sunucu INTERNALDATE kayıtları tarihsel kalır. UIDVALIDITY değişimi, farklı klasör veya eksik sunucu zamanı karantinaya gider. Kullanıcı kontrollü Date başlığıyla eski mail yeni sayılamaz. Bu kontrol alım transaction’ına yalnızca gözlem için bağlandı. private_route_baselines yalnızca observation türüne izin verir; gerçek aktivasyon veya otomatik işlem yolu yoktur.
 - `createVerifiedSnapshot` SQLite backup API’siyle yeni bir dizine tutarlı yedek alır. Bütünlük ve foreign key kontrolü yapar, ayrı bir dosyaya geri açmayı doğrular ve SHA-256 manifesti yazar. Mevcut veritabanının üstüne yazmaz. Sentetik WAL testi ve özel veritabanında tek seferlik yedek/ayrı geri açma kontrolü başarılıdır. Düzenli görev, saklama politikası ve farklı cihaz kaybına karşı şifreli dış yedek henüz yoktur. Özel yedekler aynı kullanıcı ACL’i altındadır; repoya veya HTTP dosya servisine konulmaz.
 
 SQLite backup API referansı: https://nodejs.org/download/release/v22.21.0/docs/api/sqlite.html#sqlitebackupsource-db-path-options
 
 ## Devreye almadan önce hâlâ gerekli
 
-- Yeni gerçek posta başlangıç kimliği ve yukarıdaki sınır kontrolünün alıcıya bağlanması; gönderilmiş cevap geçmişiyle gerçek yeni taleplerin tekrar yanıt koruması.
+- Gözlem yönlendirmesinin gerçek hesapta kabulü ve ancak ayrıca onaylanan üretim başlangıç çizgisine geçiş tasarımı. Gözlem çizgisi üretim onayı değildir; yeni taleplerin gerçek satış/satın alma akışına bağlanması hâlâ kapalıdır.
 - Gerçek tedarikçi kartları, teknik şartnameler, malzeme/işleme maliyetleri, fiyat geçerlilikleri ve kur/masraf kaynakları; gerçek senaryolarla satın alma-satış kabul testleri.
 - Kişi/rol bazlı yetki, işlem sahipliği ve denetim; mevcut panel tek yönetici test parolası kullanır.
 - Sürekli servis, özel veri erişimi, düzenli yedek/saklama/kurtarma işletimi ve hata bildirimleri. Mevcut PC’de yerel prova, 7/24 hizmet doğrulaması değildir.
 - Birlikte kullanıcı kabulü ve açık devreye alma kararı. Hedef tarih gelmesi bunların yerini tutmaz. Mail gönderimi ve satın alma yürütmesi ayrıca açık kullanıcı onayına bağlıdır; bu pakette bu yollar eklenmedi.
 
 Gerçek özel politika `study_only`, satış/satın alma/kontroller işaretleri sıfır kalır. Bu belge veya sentetik test ekranı bunları değiştirmez. Satın alma test modeli uygulanmıştır; gerçek satın alma ajanı hazır ilan edilmemiştir.
+
+Gerçek veri için ilk istenecekler [AGENT_DATA_REQUIREMENTS.md](AGENT_DATA_REQUIREMENTS.md) içinde. Düzenli kayıt yoksa küçük bir başlangıç setiyle ilerlenir; bilinmeyen maliyet sıfır varsayılmaz.

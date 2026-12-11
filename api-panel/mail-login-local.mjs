@@ -7,6 +7,7 @@ import {PrivateMailDB,privateMailPath} from './private-mail-db.mjs';
 import {importMailbox} from './mail-import.mjs';
 import {readSelectedBodies} from './mail-body-review.mjs';
 import {reviewSent} from './mail-sent-review.mjs';
+import {observeNewMail} from './mail-routing-preview.mjs';
 
 export function createMailLogin({read=readMailbox,store=null,mode='import'}={}){
   const token=randomBytes(32).toString('hex');
@@ -22,13 +23,14 @@ export function createMailLogin({read=readMailbox,store=null,mode='import'}={}){
     }
     if(!(req.headers.cookie||'').split(';').some(c=>c.trim()===`ra_mail=${token}`))return reply(401,{error:'Bu giriş oturumu geçersiz'});
     if(['POST','PATCH','PUT','DELETE'].includes(req.method)&&(req.headers.origin!==`http://${expected}`||!String(req.headers['content-type']).startsWith('application/json')))return reply(403,{error:'Yerel işlem gerekli'});
-    if(req.method==='GET'&&['/login','/mail-login.js','/mail-login.css','/private-mail.js','/private-review.js','/sent-review.js'].includes(url.pathname)){
-      const file=url.pathname==='/login'?(store?(mode==='sent'?'sent-review.html':mode==='review'?'private-review.html':'private-mail.html'):'mail-login.html'):url.pathname.slice(1);
+    if(req.method==='GET'&&['/login','/mail-login.js','/mail-login.css','/private-mail.js','/private-review.js','/sent-review.js','/routing-review.js'].includes(url.pathname)){
+      const file=url.pathname==='/login'?(store?(mode==='routing'?'routing-review.html':mode==='sent'?'sent-review.html':mode==='review'?'private-review.html':'private-mail.html'):'mail-login.html'):url.pathname.slice(1);
       try{const content=await readFile(new URL('./public/'+file,import.meta.url));res.writeHead(200,{'Content-Type':file.endsWith('.html')?'text/html; charset=utf-8':file.endsWith('.js')?'text/javascript; charset=utf-8':'text/css; charset=utf-8',...headers});return res.end(content);}catch{return reply(404,{error:'Bulunamadı'});}
     }
     if(url.pathname==='/status'&&req.method==='GET')return reply(200,{busy,result});
     if(url.pathname==='/cases'&&req.method==='GET'&&store)return reply(200,{items:store.cases(),policy:store.policy(),sendingEnabled:false});
     if(url.pathname==='/history'&&req.method==='GET'&&store)return reply(200,{items:store.sentHistory(),policy:store.policy(),sendingEnabled:false});
+    if(url.pathname==='/routing'&&req.method==='GET'&&store)return reply(200,{...store.routing.snapshot(),policy:store.policy()});
     const caseMatch=url.pathname.match(/^\/cases\/(\d+)\/(draft|decision)$/);
     if(caseMatch&&req.method==='PATCH'&&store){
       if(store.policy().mode!=='active')return reply(423,{error:'İşlemler kapalı. Eski yazışmalar yalnızca incelenebilir.'});
@@ -55,7 +57,7 @@ export function createMailLogin({read=readMailbox,store=null,mode='import'}={}){
         if(!input||Object.keys(input).some(k=>k!=='password')||typeof input.password!=='string'||!input.password||input.password.length>1024)throw new Error('INVALID_INPUT');
         attempts++;result=null;
         const preview=await read(input.password);
-        result={ok:preview.ok,checkedAt:preview.checkedAt,readOnly:preview.readOnly,total:preview.total,fetched:preview.fetched,inserted:preview.inserted,duplicates:preview.duplicates,remaining:preview.remaining,repeatInserted:preview.repeatInserted,queueTotal:preview.queueTotal,incomplete:preview.incomplete,missing:preview.missing,matched:preview.matched,sent:0};
+        result={ok:preview.ok,checkedAt:preview.checkedAt,readOnly:preview.readOnly,total:preview.total,fetched:preview.fetched,inserted:preview.inserted,duplicates:preview.duplicates,remaining:preview.remaining,repeatInserted:preview.repeatInserted,queueTotal:preview.queueTotal,incomplete:preview.incomplete,missing:preview.missing,matched:preview.matched,baselineCaptured:preview.baselineCaptured,blocked:preview.blocked,sent:0};
         return reply(200,preview);
       }catch{
         result={ok:false,checkedAt:new Date().toISOString(),sent:0,error:'İşlem tamamlanamadı. Şifre veya bağlantıyı kontrol edip tekrar deneyin. Tamamlanmış aktarım grupları korunur; tekrar denemek yeni kopya oluşturmaz.'};
@@ -68,10 +70,10 @@ export function createMailLogin({read=readMailbox,store=null,mode='import'}={}){
   return {server,token};
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
-  const mode=process.argv.includes('--sent')?'sent':process.argv.includes('--review')?'review':'import';
-  const store=(process.argv.includes('--import')||['review','sent'].includes(mode))?new PrivateMailDB(privateMailPath()):null;
+  const mode=process.argv.includes('--routing')?'routing':process.argv.includes('--sent')?'sent':process.argv.includes('--review')?'review':'import';
+  const store=(process.argv.includes('--import')||['review','sent','routing'].includes(mode))?new PrivateMailDB(privateMailPath()):null;
   store?.reclassifyPending();
-  const {server,token}=createMailLogin(store?{store,mode,read:password=>mode==='sent'?reviewSent(password,store):mode==='review'?readSelectedBodies(password,store):importMailbox(password,store)}:{});
+  const {server,token}=createMailLogin(store?{store,mode,read:password=>mode==='routing'?observeNewMail(password,store):mode==='sent'?reviewSent(password,store):mode==='review'?readSelectedBodies(password,store):importMailbox(password,store)}:{});
   server.once('close',()=>store?.close());
   server.listen(0,'127.0.0.1',()=>console.log(`Yerel giriş ekranı: http://127.0.0.1:${server.address().port}/?session=${token}`));
   setTimeout(()=>{server.closeAllConnections();server.close();},20*60*1000).unref();

@@ -11,6 +11,7 @@ export function evaluateMailBoundary(message,boundary,policy){
   const arrival=Date.parse(message.internalDate),activation=Date.parse(boundary.activatedAt);
   if(!Number.isFinite(arrival)||!Number.isFinite(activation))return {route:'quarantine',reason:'missing_server_time'};
   if(arrival<activation)return {route:'historical_archive',reason:'old_server_arrival'};
+  if(boundary.kind==='observation')return {route:'hold',reason:'observation_only'};
   if(policy?.mode!=='active'||policy.sales_ready!==1||policy.purchasing_ready!==1||policy.checks_passed!==1)return {route:'hold',reason:'joint_readiness_required'};
   return {route:'new_review_only',reason:'new_mail_after_explicit_boundary'};
 }

@@ -10,6 +10,7 @@
     "mail:import": "node mail-login-local.mjs --import",
     "mail:review": "node mail-login-local.mjs --review",
     "mail:sent": "node mail-login-local.mjs --sent",
+    "mail:routing": "node mail-login-local.mjs --routing",
     "test": "node --test"
   },
   "engines": {

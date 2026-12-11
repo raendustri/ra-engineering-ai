@@ -4,6 +4,7 @@ import {mkdirSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {MailRouting} from './mail-routing.mjs';
 
 const repo=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 export function privateMailPath(){
@@ -50,6 +51,7 @@ export class PrivateMailDB{
       CREATE TABLE IF NOT EXISTS private_sent(id INTEGER PRIMARY KEY,mailbox TEXT NOT NULL,uid_validity TEXT NOT NULL,uid INTEGER NOT NULL,message_id TEXT NOT NULL,subject TEXT NOT NULL,recipients TEXT NOT NULL,mail_date TEXT,text TEXT NOT NULL,complete INTEGER NOT NULL,UNIQUE(mailbox,uid_validity,uid));
       CREATE TABLE IF NOT EXISTS private_sent_cases(sent_id INTEGER NOT NULL REFERENCES private_sent(id),case_id INTEGER NOT NULL REFERENCES private_cases(id),PRIMARY KEY(sent_id,case_id));`);
     if(!this.db.prepare('PRAGMA table_info(private_sent_cases)').all().some(c=>c.name==='match_kind'))this.db.exec("ALTER TABLE private_sent_cases ADD COLUMN match_kind TEXT NOT NULL DEFAULT 'subject_recipient'");
+    this.routing=new MailRouting(this.db);
   }
   saveSent(m){
     if(!positive(m.uid)||!/^\d+$/.test(m.validity)||typeof m.text!=='string'||Buffer.byteLength(m.text)>65536||!m.links?.length)throw new Error('INVALID_SENT_MESSAGE');
@@ -107,6 +109,7 @@ export class PrivateMailDB{
         if(links.every(Boolean)&&new Set(links.map(l=>l.case_id)).size===1){this.db.exec('COMMIT');return links[0].case_id;}
         throw new Error('HISTORICAL_MAIL_LOCKED');
       }
+      if(rows.some(r=>this.routing.baseline(r.account,r.mailbox)))throw new Error('ROUTING_OBSERVATION_ONLY');
       const latest=rows.sort((a,b)=>b.id-a.id)[0];
       const existing=this.db.prepare('SELECT case_id FROM private_case_messages WHERE message_id=?').get(latest.id);
       let id=existing?.case_id;
@@ -188,6 +191,7 @@ export class PrivateMailDB{
           this.db.prepare("INSERT INTO private_audit(message_id,action) VALUES (?,'imported_headers_pending_review')").run(row.id);
         }
         this.db.prepare('INSERT INTO private_receipts(account,mailbox,uid_validity,uid,message_id) VALUES (?,?,?,?,?)').run(account,mailbox,validity,m.uid,row.id);
+        this.routing.record({messageId:row.id,account,mailbox,validity,uid:m.uid,internalDate:m.internalDate,from:m.from,subject:m.subject,referenceIds:m.referenceIds||[],referencesValid:m.referencesValid!==false},this.policy());
       }
       this.db.prepare('INSERT INTO private_checkpoints(account,mailbox,uid_validity,last_uid) VALUES (?,?,?,?) ON CONFLICT(account,mailbox,uid_validity) DO UPDATE SET last_uid=max(last_uid,excluded.last_uid)').run(account,mailbox,validity,end);
       this.db.exec('COMMIT');return {inserted,duplicates};

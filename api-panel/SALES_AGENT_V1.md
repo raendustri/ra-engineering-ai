@@ -79,3 +79,15 @@ En fazla 20 eşleşen, henüz tam alınmamış gönderilmiş cevabın inline met
 ## Ortak satış / satın alma provası
 
 `/agents` ekranı sabit sentetik talebi tedarik RFQ taslakları, teklif karşılaştırması, satın alma test onayı ve maliyetli satış test taslağı/onayı boyunca işler. Gerçek mailler bu akışa alınmaz. Ayrıntılar ve açık devreye alma engelleri [AGENT_WORKBENCH.md](AGENT_WORKBENCH.md) içinde. Sentetik provaların geçmesi, gerçek özel politikanın veya tarihsel mail kilidinin açılması anlamına gelmez.
+
+## Yeni mail yönlendirmesi — gözlem kapısı
+
+`npm run mail:routing` yalnızca özel yerel yönlendirme gözlem ekranını açar. İlk kullanıcı girişinde INBOX’un UIDVALIDITY/UIDNEXT üst sınırı ve gözlem zamanı kaydedilir; geçmiş başlıklar getirilmez. Sonraki kontroller yalnızca bu sabit çizgiden sonraki UID’leri alır. Çizgi sonraki kontrollerde otomatik ileri taşınmaz veya farklı UIDVALIDITY ile değiştirilmez. Kimlik düzeni değişirse tarama durur, yeniden doğrulama gerekir.
+
+Gerçek mail alımının readHeaderBatch ve saveBatch yolu artık sunucu INTERNALDATE, In-Reply-To/References kimlikleri ve private_mail_routes karar kaydını birlikte işler. Mail kaydı, receipt, yönlendirme kararı ve checkpoint aynı transaction’dadır. Grup hatasında yarım yönlendirme veya ilerlemiş checkpoint kalmaz. İkinci kez aynı UID kararı çoğaltmaz. Eski kaynak kayıtlar yeniden yazılmaz; önceden alınan kayıtlar topluca yönlendirmeye geri doldurulmaz.
+
+Eski gelen veya gönderilmiş mesaj kimliğine bağlı yeni cevap historical_archive inceleme etiketi alır; eski talep açılmaz. Yalnızca aynı konu/alıcı benzerliği varsa kesin bağ kabul edilmez, quarantine olur. Yanlış/eksik sunucu zamanı, aşırı veya geçersiz References metni güvenli incelemeye ayrılır. Mail Date başlığı başlangıç çizgisini geçmek için kullanılmaz.
+
+Özel iletişim kartında e-posta ve müşteri/tedarikçi rolü kontrol edilmişse konuya göre sales_review veya purchasing_review önerisi üretilebilir. Bilinmeyen/çoklu rol, tedarikçinin kendisinin fiyat istediği belirsiz durum ve banka/fatura iletileri ayrı insan incelemesine gider. Bu başlık önerileri kesin içerik sınıflandırması değildir. Özel kartlar ve gerçek teklifler henüz kullanıcıdan sağlanmadı; örnek veriler gerçek karta aktarılmaz.
+
+Veritabanı gözlem çizgisi yalnızca observation türünü kabul eder. Genel hazır işaretleri yanlışlıkla değiştirilse bile gözlem yeni iş başlatamaz. Gözlemden alınmış mail üzerinden gerçek talep oluşturma engellidir. HTTP gözlem ekranında devreye alma, çizgi sıfırlama, gönderme veya satın alma uç noktası yoktur. Üretim akışına geçiş ayrıca tasarlanıp kabul edilmeden bu kapı gözlem olarak kalır. Yeni kod bu aşamada sentetik/adversarial testlerden geçmiştir; güncel gerçek hesap gözlemi ayrıca güvenli giriş gerektirir.

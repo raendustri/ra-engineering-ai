@@ -43,7 +43,7 @@ test('a failed DB transaction never advances its checkpoint or leaves partial re
 });
 test('UID import uses bounded ranges, resumes failed fetches, and repeats without fetch or insertion',async()=>{
   const db=new PrivateMailDB(':memory:');let fail=true,calls=[];
-  const client={async *fetch(range,query,options){calls.push(range);assert.deepEqual(options,{uid:true});assert.deepEqual(query,{uid:true,envelope:true,size:true,internalDate:true});const uid=Number(range.split(':')[0]);yield {uid,size:100,envelope:{messageId:`<${uid}@example.invalid>`,subject:'Synthetic',from:[]}};if(uid===201&&fail)throw new Error('Network interrupted');}};
+  const client={async *fetch(range,query,options){calls.push(range);assert.deepEqual(options,{uid:true});assert.deepEqual(query,{uid:true,envelope:true,size:true,internalDate:true,headers:['references']});const uid=Number(range.split(':')[0]);yield {uid,size:100,envelope:{messageId:`<${uid}@example.invalid>`,subject:'Synthetic',from:[]}};if(uid===201&&fail)throw new Error('Network interrupted');}};
   try{
     const mailbox={uidValidity:10n,uidNext:451,exists:3};
     await assert.rejects(syncMailbox(client,mailbox,db));assert.equal(db.lastUid('info@raendustri.com','INBOX','10'),200);assert.equal(db.list().total,1);
