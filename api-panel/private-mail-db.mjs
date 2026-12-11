@@ -69,6 +69,7 @@ export class PrivateMailDB{
   holdHistoricalCases(){
     this.db.exec('BEGIN IMMEDIATE');try{
       this.db.prepare("UPDATE private_policy SET mode='study_only',target_date='2026-12-11',sales_ready=0,purchasing_ready=0,checks_passed=0 WHERE id=1").run();
+      this.db.prepare("UPDATE private_messages SET status='historical_archive' WHERE status<>'historical_archive'").run();
       this.db.prepare("INSERT INTO private_audit(message_id,action) SELECT cm.message_id,'historical_case_held' FROM private_case_messages cm JOIN private_cases c ON c.id=cm.case_id WHERE c.status NOT IN ('historical_hold','not_applicable')").run();
       const n=this.db.prepare("UPDATE private_cases SET status='historical_hold',revision=revision+1,updated_at=CURRENT_TIMESTAMP WHERE status NOT IN ('historical_hold','not_applicable')").run().changes;
       this.db.exec('COMMIT');return n;
@@ -101,6 +102,11 @@ export class PrivateMailDB{
     this.db.exec('BEGIN IMMEDIATE');try{
       const rows=ids.map(id=>this.db.prepare('SELECT * FROM private_messages WHERE id=?').get(id));
       if(rows.some(r=>!r)||new Set(rows.map(r=>r.sender.toLowerCase())).size!==1)throw new Error('INVALID_CASE_MESSAGES');
+      if(rows.some(r=>r.status==='historical_archive')){
+        const links=ids.map(id=>this.db.prepare('SELECT case_id FROM private_case_messages WHERE message_id=?').get(id));
+        if(links.every(Boolean)&&new Set(links.map(l=>l.case_id)).size===1){this.db.exec('COMMIT');return links[0].case_id;}
+        throw new Error('HISTORICAL_MAIL_LOCKED');
+      }
       const latest=rows.sort((a,b)=>b.id-a.id)[0];
       const existing=this.db.prepare('SELECT case_id FROM private_case_messages WHERE message_id=?').get(latest.id);
       let id=existing?.case_id;

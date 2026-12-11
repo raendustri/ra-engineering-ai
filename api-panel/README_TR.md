@@ -70,3 +70,5 @@ Bu sürümde mevcut API paneli korunmuş, **`/operations`** yoluna ortak üretim
 Geliştirme ve test planı: [`docs/08_MVP_Implementation_Plan.md`](../docs/08_MVP_Implementation_Plan.md).
 
 Salt okunur gerçek posta testi: [SALES_AGENT_V1.md](SALES_AGENT_V1.md). `npm run mail:test` yalnızca yerel bilgisayarda geçici giriş ekranı açar; mail göndermez.
+
+Satış ve satın alma ortak sentetik testi: `/agents`. Özellikler, testler ve devreye alma eksikleri: [AGENT_WORKBENCH.md](AGENT_WORKBENCH.md). Gerçek işlemler kapalıdır.

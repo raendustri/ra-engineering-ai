@@ -23,6 +23,9 @@ test('historical hold prevents approvals even when a target date arrives or read
   db.db.exec("UPDATE private_policy SET mode='active',sales_ready=1,purchasing_ready=1,checks_passed=1 WHERE id=1");
   assert.throws(()=>db.decideDraft(1,{status:'approved',note:'Test',revision:db.cases()[0].revision}),/STALE_DRAFT/);
   assert.throws(()=>db.saveDraft(1,{subject:'Test',body:'Test',note:'Test',revision:db.cases()[0].revision}),/STALE_DRAFT/);
+  assert.equal(db.list().items[0].status,'historical_archive');assert.equal(db.prepareCase([1]),1);
+  db.saveBatch({account:'info@raendustri.com',mailbox:'INBOX',validity:'1',start:2,end:2,messages:[{uid:2,subject:'Old ungrouped',from:'buyer@example.invalid',size:1}]});db.holdHistoricalCases();
+  assert.throws(()=>db.prepareCase([2]),/HISTORICAL_MAIL_LOCKED/);assert.equal(db.cases().length,1);
  }finally{db.close();}
 });
 test('sent inspection opens only read-only, stores matched replies once and leaves historical state held',async()=>{

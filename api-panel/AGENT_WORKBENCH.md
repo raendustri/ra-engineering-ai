@@ -1,0 +1,39 @@
+# Satış ve satın alma birlikte test alanı
+
+Bu sürüm yalnızca yerel, sentetik prova sağlar. İki ajanın birlikte test edilmesi gerçek kullanım onayı değildir. Gerçek mail gönderimi, satın alma/sipariş yürütme veya aktivasyon adaptörü yoktur. Eski müşteri yazışmaları test alanına alınmaz.
+
+## Açılış
+
+`api-panel` klasöründe `npm ci`, panel parolası ayarı ve `npm start` sonrasında `/agents` açılır. İşletme merkeziyle aynı panel oturumunu kullanır. Kaynak kodda veya GitHub’da gerçek parola tutulmaz. Testler: `node --test api-panel/tests/*.test.mjs` (repo kökünden) veya `npm test` (api-panel içinde).
+
+Test kayıtları mevcut operasyon SQLite dosyasında `agent_test_*` tablolarındadır. Gerçek özel posta veritabanıyla bağlantı kurulmaz. HTTP üzerinden yalnızca sabit örnek satış talebi yüklenebilir. Tedarikçiler `example.invalid` adresli örneklerdir. Alan doldurmadan örnek maliyet/tekliflerle ekran akışı denenebilir; bunlar gerçek stok, fiyat veya teknik doğrulama sayılmaz.
+
+## Ortak akış
+
+1. Sabit satış talebi bir defa yüklenir; tekrar yükleme yeni talep oluşturmaz.
+2. Teknik şartname ve adetle en az iki doğrulanmış örnek tedarikçiye RFQ taslağı hazırlanır. Taslaklar benzersizdir; gönderilmez.
+3. Örnek cevaplar kaydedilir. Adet, birim fiyat, nakliye, para birimi, kur doğrulama zamanı, teklif geçerliliği, termin, teknik uygunluk ve stok/tedarik teyidi denetlenir.
+4. Karşılaştırma KDV hariç ve nakliye dahil toplam TRY maliyetini sıralar. Ucuz birim fiyat tek başına tercih sebebi değildir. Dövizli teklifte açık kur gerekir; 24 saatten eski veya gelecek tarihli doğrulama geçersizdir. Otomatik canlı kur veya tedarikçi doğrulaması yoktur.
+5. En az iki geçerli teklif sonrası test tedarikçisi seçilir ve satın alma test değerlendirmesi kaydedilir. Bu işlem satın alma yapmaz.
+6. Onaylı test tedarik maliyetine birim işleme, kurulum ve satış nakliye bedeli eklenir. Satış fiyatı maliyet üzerine ekleme yüzdesiyle hesaplanır; bu oran brüt kâr marjı değildir. V1 tutarları KDV hariçtir. KDV dahil/dahil değil teklif karıştırma veya vergi hesaplama yapılmaz. Teslim hedefi tedarikçi termininden kısa olamaz.
+7. Satış test taslağı ve test onayı kaydedilir. `jointTestComplete` yalnızca sentetik provaların ortak durumudur. `liveEnabled`, `sendingEnabled` ve `purchasingEnabled` daima false kalır.
+
+Her değişiklikte kayıt sürümü artar; eski ekrandan karar 409 ile reddedilir. Tedarik teklifi veya teknik şartname değişirse satın alma ve satış test onayları geçersizleşir. Şartname değişiminde eski teknik uygunluk da kaldırılır. Teklif/kur süresi dolarsa tekrar değerlendirme gerekir. SQLite transaction hata halinde teklif ve onay değişikliklerini birlikte geri alır. Denetim tablosu her test adımını kaydeder.
+
+## Diğer tamamlanan güvenlik kontrolleri
+
+- Tarihsel beklemeye alınan maillerin henüz gruplanmamış olanları da yeni işlem talebine dönüştürülemez. Önceden kurulmuş bağlantılar yalnızca okunabilir. Gövde veya içerik incelemesi tarihsel kilidi açmaz.
+- `evaluateMailBoundary` gerçek aktivasyon anında alınacak kimlik sınırının saf karar fonksiyonudur. UID sınırı öncesi mailler ve eski sunucu INTERNALDATE kayıtları tarihsel kalır. UIDVALIDITY değişimi, farklı klasör veya eksik sunucu zamanı karantinaya gider. Kullanıcı kontrollü Date başlığıyla eski mail yeni sayılamaz. Bu fonksiyon henüz gerçek alıcıya bağlanmadı; aktivasyon veya otomatik işleme yapmaz.
+- `createVerifiedSnapshot` SQLite backup API’siyle yeni bir dizine tutarlı yedek alır. Bütünlük ve foreign key kontrolü yapar, ayrı bir dosyaya geri açmayı doğrular ve SHA-256 manifesti yazar. Mevcut veritabanının üstüne yazmaz. Sentetik WAL testi ve özel veritabanında tek seferlik yedek/ayrı geri açma kontrolü başarılıdır. Düzenli görev, saklama politikası ve farklı cihaz kaybına karşı şifreli dış yedek henüz yoktur. Özel yedekler aynı kullanıcı ACL’i altındadır; repoya veya HTTP dosya servisine konulmaz.
+
+SQLite backup API referansı: https://nodejs.org/download/release/v22.21.0/docs/api/sqlite.html#sqlitebackupsource-db-path-options
+
+## Devreye almadan önce hâlâ gerekli
+
+- Yeni gerçek posta başlangıç kimliği ve yukarıdaki sınır kontrolünün alıcıya bağlanması; gönderilmiş cevap geçmişiyle gerçek yeni taleplerin tekrar yanıt koruması.
+- Gerçek tedarikçi kartları, teknik şartnameler, malzeme/işleme maliyetleri, fiyat geçerlilikleri ve kur/masraf kaynakları; gerçek senaryolarla satın alma-satış kabul testleri.
+- Kişi/rol bazlı yetki, işlem sahipliği ve denetim; mevcut panel tek yönetici test parolası kullanır.
+- Sürekli servis, özel veri erişimi, düzenli yedek/saklama/kurtarma işletimi ve hata bildirimleri. Mevcut PC’de yerel prova, 7/24 hizmet doğrulaması değildir.
+- Birlikte kullanıcı kabulü ve açık devreye alma kararı. Hedef tarih gelmesi bunların yerini tutmaz. Mail gönderimi ve satın alma yürütmesi ayrıca açık kullanıcı onayına bağlıdır; bu pakette bu yollar eklenmedi.
+
+Gerçek özel politika `study_only`, satış/satın alma/kontroller işaretleri sıfır kalır. Bu belge veya sentetik test ekranı bunları değiştirmez. Satın alma test modeli uygulanmıştır; gerçek satın alma ajanı hazır ilan edilmemiştir.

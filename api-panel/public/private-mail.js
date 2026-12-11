@@ -5,7 +5,7 @@ async function queue(before=null){
   const response=await fetch('/queue'+(before?'?before='+before:''));const data=await response.json();if(!response.ok)throw new Error(data.error);
   if(!before)$('messages').replaceChildren();
   $('summary').textContent=`Özel kuyrukta ${data.total} kayıt var. Gönderim kapalı.`;
-  for(const m of data.items){const article=document.createElement('article');line(article,`#${m.id} · ${m.classification==='rfq_candidate'?'Fiyat talebi adayı':'İnceleme gerekli'} · Onay bekliyor`);line(article,m.subject||'(Konu yok)');line(article,'Gönderen: '+m.sender);line(article,(m.date_source==='server'?'Sunucuya geliş tarihi: ':'Tarih: ')+(m.mail_date||'Belirtilmemiş'));$('messages').append(article);}
+  for(const m of data.items){const article=document.createElement('article');line(article,`#${m.id} · ${m.classification==='rfq_candidate'?'Fiyat talebi adayı':'İnceleme gerekli'} · ${m.status==='historical_archive'?'Eski mail — işlem dışı':'İnceleme kaydı — işlem kapalı'}`);line(article,m.subject||'(Konu yok)');line(article,'Gönderen: '+m.sender);line(article,(m.date_source==='server'?'Sunucuya geliş tarihi: ':'Tarih: ')+(m.mail_date||'Belirtilmemiş'));$('messages').append(article);}
   if(!data.total)line($('messages'),'Henüz gerçek mail aktarılmadı.');
   cursor=data.nextCursor;$('next').hidden=!cursor;
 }

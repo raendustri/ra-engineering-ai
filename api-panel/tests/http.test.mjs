@@ -17,6 +17,7 @@ test('HTTP giris yetkisi, CRUD, teklif, bagimsiz istemci senkronu',async t=>{
  await untilUp(url);
  let r=await fetch(url+'/api/ops/customers');assert.equal(r.status,401);
  r=await fetch(url+'/api/sales/queue');assert.equal(r.status,401);
+ r=await fetch(url+'/api/agents/state');assert.equal(r.status,401);
  r=await fetch(url+'/api/sales/synthetic',{method:'POST',body:'{"fixture":"rfq"}'});assert.equal(r.status,401);
  r=await fetch(url+'/operations');assert.equal(r.status,200);assert.match(await r.text(),/Üretim ve işletme merkezi/);
  r=await fetch(url+'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:'temporary-test-secret-123'})});
@@ -26,6 +27,22 @@ test('HTTP giris yetkisi, CRUD, teklif, bagimsiz istemci senkronu',async t=>{
    return {status:res.status,body:await res.json()};};
  let x=await json('/api/ops/customers','POST',{name:'İlk müşteri',email:'customer@example.com'});assert.equal(x.status,201);
  const customer=x.body.item;
+ x=await json('/api/agents/fixture','POST',{});assert.equal(x.status,200);const testCase=x.body.id;
+ x=await json('/api/agents/fixture','POST',{});assert.equal(x.body.duplicate,true);
+ x=await json(`/api/agents/${testCase}/rfqs`,'POST',{revision:1},{Origin:'https://evil.test'});assert.equal(x.status,403);
+ x=await json(`/api/agents/${testCase}/rfqs`,'POST',{revision:1});assert.equal(x.status,200);
+ x=await json('/api/agents/state','GET');assert.equal(x.body.cases[0].rfqs.length,2);assert.equal(x.body.purchasingEnabled,false);
+ const payload={quantity:10,unitMinor:10000,freightMinor:1000,currency:'TRY',validUntil:new Date(Date.now()+86400000).toISOString(),leadDays:5,technicalMatch:true,available:true};
+ x=await json(`/api/agents/${testCase}/quote`,'POST',{supplier:1,revision:2,quote:payload});assert.equal(x.status,200);
+ x=await json(`/api/agents/${testCase}/quote`,'POST',{supplier:2,revision:3,quote:{...payload,unitMinor:9500,freightMinor:10000}});assert.equal(x.status,200);
+ x=await json(`/api/agents/${testCase}/select`,'POST',{supplier:1,revision:4});assert.equal(x.status,200);
+ x=await json(`/api/agents/${testCase}/purchase-review`,'POST',{revision:5,note:'Synthetic check'});assert.equal(x.body.purchased,false);
+ x=await json(`/api/agents/${testCase}/sales-draft`,'POST',{revision:6,costs:{processingMinor:2000,setupMinor:5000,outboundMinor:1000,markupPct:25,deliveryDays:10}});assert.equal(x.status,200);
+ x=await json(`/api/agents/${testCase}/sales-review`,'POST',{revision:7,note:'Synthetic final review'});assert.equal(x.body.sent,false);
+ x=await json('/api/agents/state','GET');assert.equal(x.body.cases[0].jointTestComplete,true);assert.equal(x.body.liveEnabled,false);
+ for(const action of ['send','execute','activate','purchase']){x=await json(`/api/agents/${testCase}/${action}`,'POST',{});assert.equal(x.status,404);}
+ x=await json('/api/agents/fixture','POST',{mail:'private data'});assert.equal(x.status,400);
+ r=await fetch(url+'/agents');assert.equal(r.status,200);assert.match(await r.text(),/İki ajan birlikte test/);
  x=await json('/api/sales/synthetic','POST',{fixture:'rfq'},{Origin:'https://evil.test'});assert.equal(x.status,403);
  x=await json('/api/sales/synthetic','POST',{fixture:'rfq',body:'private mail'});assert.equal(x.status,400);
  x=await json('/api/sales/synthetic','POST',{fixture:'rfq'});assert.equal(x.status,201);
