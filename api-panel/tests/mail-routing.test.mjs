@@ -84,6 +84,7 @@ test('routing observation HTTP is session-protected and cannot activate, send or
  const r=await fetch(base+'/?session='+token,{redirect:'manual'}),cookie=r.headers.get('set-cookie').split(';')[0],headers={Cookie:cookie,Origin:base,'Content-Type':'application/json'};
  const snapshot=await (await fetch(base+'/routing',{headers})).json();assert.equal(snapshot.liveEnabled,false);assert.equal(snapshot.sendingEnabled,false);assert.equal(snapshot.items.length,1);
  assert.match(await (await fetch(base+'/login',{headers})).text(),/Yeni mail yönlendirme gözlemi/);
- assert.equal((await fetch(base+'/cases/1/decision',{method:'PATCH',headers,body:'{}'})).status,423);
+ db.db.exec("UPDATE private_policy SET mode='active',sales_ready=1,purchasing_ready=1,checks_passed=1");
+ for(const action of ['draft','decision'])assert.equal((await fetch(base+'/cases/1/'+action,{method:'PATCH',headers,body:'{}'})).status,423);
  for(const endpoint of ['/activate','/send','/purchase','/baseline/reset'])assert.equal((await fetch(base+endpoint,{method:'POST',headers,body:'{}'})).status,404);
 });

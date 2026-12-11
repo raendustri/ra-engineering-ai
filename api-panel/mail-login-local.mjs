@@ -33,7 +33,7 @@ export function createMailLogin({read=readMailbox,store=null,mode='import'}={}){
     if(url.pathname==='/routing'&&req.method==='GET'&&store)return reply(200,{...store.routing.snapshot(),policy:store.policy()});
     const caseMatch=url.pathname.match(/^\/cases\/(\d+)\/(draft|decision)$/);
     if(caseMatch&&req.method==='PATCH'&&store){
-      if(store.policy().mode!=='active')return reply(423,{error:'İşlemler kapalı. Eski yazışmalar yalnızca incelenebilir.'});
+      if(mode==='routing'||store.policy().mode!=='active')return reply(423,{error:'İşlemler kapalı. Eski yazışmalar yalnızca incelenebilir.'});
       if(busy)return reply(409,{error:'Önce devam eden işlemin bitmesini bekleyin'});
       try{
         const chunks=[];let size=0;for await(const c of req){size+=c.length;if(size>40000)throw new Error('INVALID_REQUEST');chunks.push(c);}
@@ -72,7 +72,7 @@ export function createMailLogin({read=readMailbox,store=null,mode='import'}={}){
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
   const mode=process.argv.includes('--routing')?'routing':process.argv.includes('--sent')?'sent':process.argv.includes('--review')?'review':'import';
   const store=(process.argv.includes('--import')||['review','sent','routing'].includes(mode))?new PrivateMailDB(privateMailPath()):null;
-  store?.reclassifyPending();
+  if(mode!=='routing')store?.reclassifyPending();
   const {server,token}=createMailLogin(store?{store,mode,read:password=>mode==='routing'?observeNewMail(password,store):mode==='sent'?reviewSent(password,store):mode==='review'?readSelectedBodies(password,store):importMailbox(password,store)}:{});
   server.once('close',()=>store?.close());
   server.listen(0,'127.0.0.1',()=>console.log(`Yerel giriş ekranı: http://127.0.0.1:${server.address().port}/?session=${token}`));

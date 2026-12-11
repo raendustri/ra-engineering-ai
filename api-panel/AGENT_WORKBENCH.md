@@ -39,3 +39,17 @@ SQLite backup API referansı: https://nodejs.org/download/release/v22.21.0/docs/
 Gerçek özel politika `study_only`, satış/satın alma/kontroller işaretleri sıfır kalır. Bu belge veya sentetik test ekranı bunları değiştirmez. Satın alma test modeli uygulanmıştır; gerçek satın alma ajanı hazır ilan edilmemiştir.
 
 Gerçek veri için ilk istenecekler [AGENT_DATA_REQUIREMENTS.md](AGENT_DATA_REQUIREMENTS.md) içinde. Düzenli kayıt yoksa küçük bir başlangıç setiyle ilerlenir; bilinmeyen maliyet sıfır varsayılmaz.
+
+## İşletme kontrolünün mevcut durumu ve hedefi
+
+Şu anda `/agents` sentetik ortak prova ekranıdır; ayrı yerel `mail:routing` ekranı gerçek hesap için yalnızca gözlem sunar. Birleşik üretim yönetim paneli, sürekli çalışan mail alıcısı ve işletim alarmı henüz yoktur. Gözlem ekranı son kontrol sonucunu, Türkiye saatini, değişmeyen başlangıç zamanını, toplam kayıt ve gösterilen son 100 kaydı bildirir. Başarılı başlangıç, yeni kayıt, sentetik bağlantı hatası ve sayfa yenilemesi tarayıcıda kontrol edildi; mail başlığındaki HTML metni çalıştırılmadan gösterildi. Routing modu eski kayıtları yeniden sınıflandırmaz ve politika bayrakları değiştirilse bile taslak/karar yazma uçlarını kapalı tutar.
+
+Hedef yönetim ekranı için tamamlanması gerekenler:
+
+- Satış ve satın alma için tek durum görünümü: son başarılı alım, yeni/belirsiz/işlem dışı kayıtlar, sorumlu ve hata durumu.
+- Fiyatın kaynağı, teknik şartname/revizyon ve güncel maliyetlerle birlikte onay bekleyen taslaklar; değişiklikte onay geçersizleşmesi.
+- Yönetici ve çalışan yetkileri, kim/ne zaman/ne değiştirdi denetimi.
+- İki ajanı birlikte durduracak kalıcı kontrol ve yeniden başlatma onayı. Durdurma kontrollerinin arka plandaki işleyici tarafından uygulanması ayrıca test edilmeli; yalnızca ekranda düğme yeterli değildir.
+- Yedeklerin sağlığı, bağlantı kesintisi ve bekleyen iş uyarıları; sürekli servis gözetimi.
+
+Bugünkü güvenlik işlemlerin hiç açılmamasıyla sağlanır. Test onayı mail gönderme veya sipariş verme yetkisi değildir. Gerçek hesap doğrulamasında kullanıcı şifreyi geçici yerel ekrana girer; ilk kontrol yalnızca başlangıç sınırını alır. Yeni mail yönlendirmesini doğrulamak için daha sonra bu sınırdan sonraki bir geliş gerekir. Bu kontrol ajanları başlatmaz.
