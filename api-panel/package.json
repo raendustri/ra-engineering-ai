@@ -6,9 +6,17 @@
   "description": "RA Engineering AI API maliyet paneli + SQLite uretim ve isletme MVP",
   "scripts": {
     "start": "node --env-file=.env server.mjs",
+    "mail:test": "node mail-login-local.mjs",
+    "mail:import": "node mail-login-local.mjs --import",
+    "mail:review": "node mail-login-local.mjs --review",
+    "mail:sent": "node mail-login-local.mjs --sent",
+    "mail:routing": "node mail-login-local.mjs --routing",
     "test": "node --test"
   },
   "engines": {
     "node": ">=22.16.0"
+  },
+  "dependencies": {
+    "imapflow": "2.12.2"
   }
 }

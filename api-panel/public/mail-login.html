@@ -1,0 +1,9 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RA • Güvenli posta testi</title><link rel="stylesheet" href="/mail-login.css"></head><body><main>
+<p class="brand">RA ENDÜSTRİ · YEREL BAĞLANTI TESTİ</p><h1>Posta hesabına güvenli giriş</h1>
+<p>Hesap: <strong>info@raendustri.com</strong><br>Sunucu: raendustri.com · IMAP 993 · doğrulanan TLS</p>
+<p>Bu ekran yalnızca bilgisayarınızda çalışır. Şifre dosyaya kaydedilmez; bağlantı sırasında bellekte kullanılır. Şifreyi sohbete yazmayın.</p>
+<form id="form" autocomplete="off"><label for="password">E-posta şifresi</label><input type="password" id="password" autocomplete="off" maxlength="1024" required autofocus><button id="submit">Salt okunur mail testini başlat</button></form>
+<p class="scope">Yalnızca gelen kutusu ve son üç mailin gönderen, konu, tarih ve boyut bilgileri kontrol edilir. Mail gövdeleri ve ekler indirilmez. Mailler okundu olarak işaretlenmez, silinmez veya taşınmaz. Mail gönderilmez.</p>
+<p id="status" role="status" aria-live="polite"></p><section id="result" hidden><h2>Test sonucu</h2><div id="summary"></div><div id="messages"></div></section>
+<p class="scope">Test bitince bu sohbete dönüp “Girdim” yazın. Ekran 20 dakika sonra kapanır.</p>
+</main><script type="module" src="/mail-login.js"></script></body></html>

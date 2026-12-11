@@ -11,13 +11,13 @@ Bu teslimat, **mevcut RA Engineering AI uygulamasına entegre edilebilecek bağ�
 - OpenAI Billing panelinde görülen **doğrulanmış bakiye** değerini manuel girip bütün cihazlarda ortak görüntüleme. Son doğrulama tarihi açıkça gösterilir.
 - 5 dakika rapor önbelleği ve başarısız bağlantıda açık hata mesajı.
 - API anahtarının tarayıcıya hiçbir zaman gönderilmemesi.
-- Node.js yerleşik modülleri haricinde paket bağımlılığı yoktur.
+- Ana panel Node.js yerleşik modüllerini kullanır. Yerel IMAP pilotu ImapFlow kullanır; bağımlılıklar `npm ci` ile kurulur.
 
 ## Önemli teknik gerçek
 **OpenAI'nin belgelenmiş, API anahtarıyla çağrılabilen bir "anlık kalan ön ödemeli kredi bakiyesi" uç noktası yok.** Bu yüzden bakiye otomatik canlı veriye dönüştürülmedi. OpenAI Billing sayfasında görülen bakiye girildiğinde, telefon/PC ekranlarında aynı değer görünür; gerçek zamanlı bakiye olduğu iddia edilmez. Hesapta "kalan token" adlı sabit kota da yok: kalan kredi USD olarak tutulur, token tüketimi modele göre ücretlendirilir.
 
 ## Kurulum — Windows PC
-1. Node.js 20.12 veya daha yeni bir sürümü kurun.
+1. Node.js 22.16 veya daha yeni bir sürümü kurun. Posta pilotu ve testler için `api-panel` klasöründe `npm ci` çalıştırın.
 2. `.env.example` dosyasını `.env` adıyla kopyalayın.
 3. `.env` içinde `DASHBOARD_PASSWORD` değerine **en az 14 karakterlik güçlü bir parola** yazın.
 4. Otomatik kullanım raporu istiyorsanız, **OpenAI Platform organizasyon yöneticisinin** oluşturduğu `OPENAI_ADMIN_KEY` değerini **yalnızca sunucudaki `.env` içine** girin. Bu yönetici anahtarı güçlü yetkilere sahiptir: istemci uygulamasına, telefona, GitHub'a veya sohbete yapıştırmayın. Anahtar verilmeden bakiye girişi/görüntüleme yine çalışır.
@@ -68,3 +68,7 @@ Bu sürümde mevcut API paneli korunmuş, **`/operations`** yoluna ortak üretim
 **Yedekleme ve KVKK:** `.env` ve `.data` dizinlerini hiçbir zaman GitHub'a göndermeyin. Müşteri bilgileri için şifreli disk, HTTPS, erişim kontrolü, düzenli SQLite yedeği ve kurtarma testi planlayın.
 
 Geliştirme ve test planı: [`docs/08_MVP_Implementation_Plan.md`](../docs/08_MVP_Implementation_Plan.md).
+
+Salt okunur gerçek posta testi: [SALES_AGENT_V1.md](SALES_AGENT_V1.md). `npm run mail:test` yalnızca yerel bilgisayarda geçici giriş ekranı açar; mail göndermez.
+
+Satış ve satın alma ortak sentetik testi: `/agents`. Özellikler, testler ve devreye alma eksikleri: [AGENT_WORKBENCH.md](AGENT_WORKBENCH.md). Gerçek işlemler kapalıdır.
