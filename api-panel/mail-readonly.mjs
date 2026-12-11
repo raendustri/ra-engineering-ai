@@ -10,7 +10,7 @@ export function mailDate(headerDate,internalDate){
 }
 
 // This pilot retrieves envelopes only. No body, attachment, flag writes or SMTP.
-export async function withReadonlyMailbox(password,action,{Client=ImapFlow}={}){
+export async function withReadonlyMailbox(password,action,{Client=ImapFlow,initialMailbox='INBOX'}={}){
   if(typeof password!=='string'||!password||password.length>1024)throw new Error('INVALID_PASSWORD');
   const auth={user:'info@raendustri.com',pass:password};
   const client=new Client({host:'raendustri.com',port:993,secure:true,auth,
@@ -21,8 +21,8 @@ export async function withReadonlyMailbox(password,action,{Client=ImapFlow}={}){
   const timer=setTimeout(()=>{timedOut=true;client.close();},45000);
   try{
     await client.connect();
-    const mailbox=await client.mailboxOpen('INBOX',{readOnly:true});
-    if(!mailbox.readOnly)throw new Error('READ_ONLY_REQUIRED');
+    const mailbox=initialMailbox===null?null:await client.mailboxOpen(initialMailbox,{readOnly:true});
+    if(mailbox&&!mailbox.readOnly)throw new Error('READ_ONLY_REQUIRED');
     const result=await action(client,mailbox);
     if(timedOut)throw new Error('IMAP_TIMEOUT');
     return result;

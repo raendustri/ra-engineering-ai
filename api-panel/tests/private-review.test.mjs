@@ -4,7 +4,7 @@ import {EventEmitter} from 'node:events';
 import {Readable} from 'node:stream';
 import {PrivateMailDB} from '../private-mail-db.mjs';
 import {bodyParts,htmlText,readSelectedBodies} from '../mail-body-review.mjs';
-function fixture(){const db=new PrivateMailDB(':memory:');db.saveBatch({account:'info@raendustri.com',mailbox:'INBOX',validity:'1',start:1,end:2,messages:[1,2].map(uid=>({uid,messageId:`<${uid}@example.invalid>`,subject:'Synthetic RFQ',from:'buyer@example.invalid',size:1}))});for(const id of [1,2])db.setReview(id,'sales_candidate','Synthetic header review');db.prepareCase([1,2]);return db;}
+function fixture(){const db=new PrivateMailDB(':memory:');/* Synthetic test fixture only */ db.db.exec("UPDATE private_policy SET mode='active',sales_ready=1,purchasing_ready=1,checks_passed=1 WHERE id=1");db.saveBatch({account:'info@raendustri.com',mailbox:'INBOX',validity:'1',start:1,end:2,messages:[1,2].map(uid=>({uid,messageId:`<${uid}@example.invalid>`,subject:'Synthetic RFQ',from:'buyer@example.invalid',size:1}))});for(const id of [1,2])db.setReview(id,'sales_candidate','Synthetic header review');db.prepareCase([1,2]);return db;}
 test('private cases group once and block drafts before complete body review and stale approvals',()=>{
  const db=fixture();try{
   assert.equal(db.prepareCase([1,2]),1);assert.equal(db.cases().length,1);

@@ -18,6 +18,18 @@ export function htmlText(html){
     const n=entity[1]?.toLowerCase()==='x'?parseInt(entity.slice(2),16):Number(entity.slice(1));return n>0&&n<=0x10ffff?String.fromCodePoint(n):match;
   }).replace(/\n[ \t]*\n+/g,'\n\n').trim();
 }
+export async function readInlineText(client,uid,structure){
+  const {part,attachments}=bodyParts(structure);
+  if(!part)return {text:'[Okunabilir metin bölümü bulunamadı]',complete:false,attachments};
+  const download=await client.download(uid,part.part||'1',{uid:true,maxBytes:65537,chunkSize:16384});
+  if(!download.content)return {text:'[Metin alınamadı]',complete:false,attachments};
+  const chunks=[];let bytes=0;
+  for await(const chunk of download.content){const b=Buffer.from(chunk);bytes+=b.length;if(bytes>65536){download.content.destroy();break;}chunks.push(b);}
+  let text=Buffer.concat(chunks).toString('utf8');if(part.type==='text/html')text=htmlText(text);
+  const complete=bytes<=65536&&Buffer.byteLength(text)<=65536;
+  if(Buffer.byteLength(text)>65536)text='[Metin boyut sınırını aştı; tam inceleme gerekli]';
+  return {text,complete,attachments};
+}
 export async function readSelectedBodies(password,store,options={}){
   return withReadonlyMailbox(password,async(client,mailbox)=>{
     const targets=store.db.prepare(`SELECT m.id,m.message_id,r.uid FROM private_messages m JOIN private_receipts r ON r.message_id=m.id
